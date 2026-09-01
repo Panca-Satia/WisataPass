@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+vendor/
+.dart_tool/
+
+# Build outputs
+.next/
+build/
+dist/
+*.sqlite
+*.sqlite-journal
+
+# Environment & IDE
+.env
+.env.local
+.vscode/
+.idea/
+.DS_Store
