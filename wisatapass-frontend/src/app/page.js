@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import DestinationCard from "@/components/DestinationCard";
 import DestinationModal from "@/components/DestinationModal";
 
+import Link from "next/link";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 const CATEGORIES = ["Semua", "Taman Hiburan & Pantai", "Budaya & Sejarah", "Alam & Petualangan", "Bahari"];
@@ -40,11 +42,27 @@ export default function Home() {
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#0f172a" }}>
+      {/* Top Navbar */}
+      <nav className="border-b px-8 py-4 flex items-center justify-between" style={{ borderColor: "rgba(255,255,255,0.08)", background: "rgba(15,23,42,0.8)", backdropFilter: "blur(12px)" }}>
+        <Link href="/" className="flex items-center gap-2 font-extrabold text-white text-xl">
+          <span className="text-emerald-400">Wisata</span>Pass
+        </Link>
+
+        <div className="flex items-center gap-4 text-xs font-bold">
+          <Link href="/my-tickets" id="nav-my-tickets" className="px-4 py-2 rounded-xl text-white transition-all flex items-center gap-1.5" style={{ background: "rgba(16,185,129,0.15)", border: "1px solid rgba(16,185,129,0.3)" }}>
+            🎫 Tiket Saya
+          </Link>
+          <Link href="/login" id="nav-login" className="px-4 py-2 rounded-xl text-slate-300 hover:text-white transition-all" style={{ background: "rgba(255,255,255,0.06)" }}>
+            Login Admin / Pengelola ➔
+          </Link>
+        </div>
+      </nav>
+
       {/* Hero */}
       <div
         className="relative flex flex-col items-center justify-center text-center px-6"
         style={{
-          minHeight: "60vh",
+          minHeight: "55vh",
           background: "linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f172a 100%)",
         }}
       >
