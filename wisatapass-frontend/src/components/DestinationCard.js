@@ -1,16 +1,6 @@
 "use client";
 
 export default function DestinationCard({ destination, onClick }) {
-  const remaining = destination.slots?.[0]
-    ? destination.slots[0].total_quota - destination.slots[0].booked_quota
-    : null;
-
-  const stockPercent = destination.slots?.[0]
-    ? (destination.slots[0].booked_quota / destination.slots[0].total_quota) * 100
-    : 0;
-
-  const stockColor = stockPercent > 80 ? "#ef4444" : stockPercent > 50 ? "#f59e0b" : "#10b981";
-
   const minPrice = destination.packages?.length
     ? Math.min(...destination.packages.map((p) => p.price))
     : 0;
@@ -18,93 +8,62 @@ export default function DestinationCard({ destination, onClick }) {
   return (
     <div
       id={`dest-card-${destination.id}`}
-      className="group rounded-2xl overflow-hidden cursor-pointer transition-all duration-300"
+      onClick={onClick}
+      className="bg-white rounded-xl overflow-hidden cursor-pointer transition-all duration-200 hover:-translate-y-1.5"
       style={{
-        background: "#1e293b",
-        border: "1px solid #334155",
-        boxShadow: "0 4px 24px rgba(0,0,0,0.3)",
+        boxShadow: "0 2px 10px rgba(0,0,0,0.06)",
+        border: "1px solid #edf2f7",
       }}
       onMouseEnter={(e) => {
-        e.currentTarget.style.transform = "translateY(-4px)";
-        e.currentTarget.style.boxShadow = "0 12px 40px rgba(16,185,129,0.2)";
-        e.currentTarget.style.borderColor = "rgba(16,185,129,0.4)";
+        e.currentTarget.style.boxShadow = "0 10px 25px rgba(8,127,91,0.15)";
       }}
       onMouseLeave={(e) => {
-        e.currentTarget.style.transform = "translateY(0)";
-        e.currentTarget.style.boxShadow = "0 4px 24px rgba(0,0,0,0.3)";
-        e.currentTarget.style.borderColor = "#334155";
+        e.currentTarget.style.boxShadow = "0 2px 10px rgba(0,0,0,0.06)";
       }}
-      onClick={onClick}
     >
-      {/* Image */}
-      <div className="relative h-52 overflow-hidden">
+      {/* Card Image */}
+      <div className="relative h-44 w-full overflow-hidden bg-slate-100">
         <img
           src={destination.image}
           alt={destination.name}
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+          className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
         />
-        <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(15,23,42,0.8) 0%, transparent 60%)" }} />
-
-        {/* Category Badge */}
         <div
-          className="absolute top-3 left-3 text-xs font-semibold px-3 py-1.5 rounded-full"
-          style={{ background: "rgba(15,23,42,0.85)", color: "#10b981", backdropFilter: "blur(8px)", border: "1px solid rgba(16,185,129,0.3)" }}
+          className="absolute top-3 left-3 text-xs font-bold px-3 py-1 rounded-full text-emerald-800"
+          style={{ background: "rgba(230,252,245,0.9)", backdropFilter: "blur(4px)" }}
         >
           {destination.category}
         </div>
-
-        {/* Rating */}
-        <div
-          className="absolute top-3 right-3 flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-full"
-          style={{ background: "rgba(15,23,42,0.85)", color: "#fbbf24", backdropFilter: "blur(8px)" }}
-        >
-          ★ {destination.rating}
-        </div>
-
-        {/* Location overlay */}
-        <div className="absolute bottom-3 left-3 flex items-center gap-1 text-xs text-white">
-          <svg className="w-3.5 h-3.5 text-emerald-400" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-          </svg>
-          {destination.city}, {destination.province}
-        </div>
       </div>
 
-      {/* Body */}
-      <div className="p-5">
-        <h3 className="text-white font-bold text-lg mb-1 leading-tight">{destination.name}</h3>
-        <p className="text-sm text-slate-400 mb-4 line-clamp-2">{destination.description}</p>
+      {/* Card Content */}
+      <div className="p-4">
+        <h3 className="font-bold text-base text-slate-800 mb-1 line-clamp-1">
+          {destination.name}
+        </h3>
 
-        {/* Stock Bar */}
-        {remaining !== null && (
-          <div className="mb-4">
-            <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-slate-400">Ketersediaan Tiket</span>
-              <span className="font-semibold" style={{ color: stockColor }}>{remaining} tersisa</span>
-            </div>
-            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#0f172a" }}>
-              <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{ width: `${stockPercent}%`, background: stockColor }}
-              />
-            </div>
-          </div>
-        )}
+        <div className="text-xs text-slate-500 mb-2 flex items-center gap-1">
+          📍 {destination.city}, {destination.province}
+        </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between">
+        <div className="text-xs font-bold text-amber-500 mb-3 flex items-center gap-1">
+          ⭐ {destination.rating} <span className="text-slate-400 font-normal">({destination.reviews_count?.toLocaleString("id-ID")} ulasan)</span>
+        </div>
+
+        <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
           <div>
-            <p className="text-xs text-slate-500 mb-0.5">Mulai dari</p>
-            <p className="text-xl font-extrabold" style={{ color: "#10b981" }}>
-              Rp{minPrice.toLocaleString("id-ID")}
-            </p>
+            <span className="text-[11px] text-slate-400 block">Mulai dari</span>
+            <span className="text-base font-extrabold" style={{ color: "#087f5b" }}>
+              Rp {minPrice.toLocaleString("id-ID")}
+            </span>
           </div>
-          <div
-            className="px-5 py-2.5 rounded-xl text-sm font-bold text-white transition-all"
-            style={{ background: "linear-gradient(135deg, #10b981, #059669)" }}
+
+          <button
+            className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white transition-colors"
+            style={{ background: "#087f5b" }}
           >
-            Pesan Tiket →
-          </div>
+            Lihat Detail
+          </button>
         </div>
       </div>
     </div>

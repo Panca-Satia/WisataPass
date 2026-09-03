@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
 export default function DestinationModal({ destination, onClose }) {
   const [selectedPackage, setSelectedPackage] = useState(destination.packages?.[0] || null);
@@ -15,13 +15,16 @@ export default function DestinationModal({ destination, onClose }) {
   const [countdown, setCountdown] = useState(30);
   const intervalRef = useRef(null);
 
-  // Dynamic QR refresh every 30 seconds
+  // Dynamic QR auto-refresh every 30s
   useEffect(() => {
     if (step === "success" && ticket) {
       refreshQr();
       intervalRef.current = setInterval(() => {
         setCountdown((c) => {
-          if (c <= 1) { refreshQr(); return 30; }
+          if (c <= 1) {
+            refreshQr();
+            return 30;
+          }
           return c - 1;
         });
       }, 1000);
@@ -34,7 +37,9 @@ export default function DestinationModal({ destination, onClose }) {
     try {
       const res = await fetch(`${API_URL}/tickets/${ticket.ticket_code}`);
       const json = await res.json();
-      setQrToken(json.data?.current_dynamic_qr || "");
+      if (json.data?.current_dynamic_qr) {
+        setQrToken(json.data.current_dynamic_qr);
+      }
     } catch {/* offline fallback */}
   }
 
@@ -66,91 +71,90 @@ export default function DestinationModal({ destination, onClose }) {
         alert(json.message || "Terjadi kesalahan, coba lagi.");
       }
     } catch (err) {
-      alert("Gagal terhubung ke server. Pastikan backend Laravel berjalan.");
+      alert("Gagal terhubung ke server Laravel API (http://localhost:8000).");
     } finally {
       setLoading(false);
     }
   }
 
-  // Prevent scroll when modal open
   useEffect(() => {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = ""; };
   }, []);
 
   const qrDataUrl = qrToken
-    ? `https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(qrToken)}&size=220x220&bgcolor=1e293b&color=10b981&margin=10`
+    ? `https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(qrToken)}&size=220x220&bgcolor=ffffff&color=087f5b&margin=10`
     : null;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)" }}
+      style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
-        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl"
-        style={{ background: "#1e293b", border: "1px solid #334155", boxShadow: "0 24px 80px rgba(0,0,0,0.5)" }}
+        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white text-slate-800"
+        style={{ boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}
       >
         {/* Close Button */}
         <button
           id="modal-close"
           onClick={onClose}
-          className="absolute top-4 right-4 z-10 w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-white transition-colors"
-          style={{ background: "rgba(255,255,255,0.08)" }}
-        >✕</button>
+          className="absolute top-4 right-4 z-10 w-8 h-8 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold transition-colors"
+        >
+          ✕
+        </button>
 
-        {/* ---- STEP: DETAIL ---- */}
+        {/* STEP: DETAIL */}
         {step === "detail" && (
           <>
-            <img src={destination.image} alt={destination.name} className="w-full h-52 object-cover rounded-t-2xl" />
+            <img src={destination.image} alt={destination.name} className="w-full h-56 object-cover rounded-t-2xl" />
             <div className="p-6">
               <div className="flex items-start justify-between mb-3">
                 <div>
-                  <h2 className="text-2xl font-extrabold text-white">{destination.name}</h2>
-                  <p className="text-sm text-emerald-400 mt-0.5">{destination.city}, {destination.province}</p>
+                  <h2 className="text-2xl font-bold text-slate-900">{destination.name}</h2>
+                  <p className="text-sm font-semibold text-emerald-700 mt-0.5">📍 {destination.city}, {destination.province}</p>
                 </div>
-                <div className="text-sm font-bold text-yellow-400 flex items-center gap-1">★ {destination.rating}
-                  <span className="text-slate-500 font-normal text-xs">({destination.reviews_count?.toLocaleString()})</span>
+                <div className="text-sm font-bold text-amber-500 flex items-center gap-1">
+                  ⭐ {destination.rating}
+                  <span className="text-slate-400 font-normal text-xs">({destination.reviews_count?.toLocaleString("id-ID")})</span>
                 </div>
               </div>
-              <p className="text-slate-400 text-sm mb-5 leading-relaxed">{destination.description}</p>
 
-              <div className="flex items-center gap-2 text-xs text-slate-400 mb-6">
-                <svg className="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                Operasional: {destination.operating_hours}
+              <p className="text-slate-600 text-sm mb-5 leading-relaxed">{destination.description}</p>
+
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-500 mb-6 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                🕒 Jam Operasional: <span className="font-bold text-slate-800">{destination.operating_hours}</span>
               </div>
 
               {/* Packages */}
-              <p className="text-sm font-bold text-white mb-3">Pilih Paket Tiket</p>
+              <p className="text-sm font-bold text-slate-900 mb-3">Pilih Paket Tiket</p>
               <div className="space-y-2 mb-5">
                 {destination.packages?.map((pkg) => (
                   <div
                     key={pkg.id}
                     id={`pkg-${pkg.id}`}
                     onClick={() => setSelectedPackage(pkg)}
-                    className="flex items-center justify-between p-3.5 rounded-xl cursor-pointer transition-all"
+                    className="flex items-center justify-between p-3.5 rounded-xl cursor-pointer transition-all border"
                     style={
                       selectedPackage?.id === pkg.id
-                        ? { background: "rgba(16,185,129,0.15)", border: "1px solid rgba(16,185,129,0.5)" }
-                        : { background: "rgba(255,255,255,0.04)", border: "1px solid #334155" }
+                        ? { background: "#e6fcf5", borderColor: "#087f5b", boxShadow: "0 0 0 1px #087f5b" }
+                        : { background: "#fff", borderColor: "#e5e7eb" }
                     }
                   >
                     <div>
-                      <p className="text-sm font-semibold text-white">{pkg.title}</p>
-                      <p className="text-xs text-slate-400 mt-0.5">{pkg.validity} · {pkg.nationality}</p>
+                      <p className="text-sm font-bold text-slate-900">{pkg.title}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">{pkg.validity} · {pkg.nationality}</p>
                     </div>
-                    <p className="text-base font-extrabold" style={{ color: "#10b981" }}>
-                      Rp{pkg.price.toLocaleString("id-ID")}
+                    <p className="text-base font-extrabold" style={{ color: "#087f5b" }}>
+                      Rp {pkg.price.toLocaleString("id-ID")}
                     </p>
                   </div>
                 ))}
               </div>
 
               {/* Slots */}
-              <p className="text-sm font-bold text-white mb-3">Pilih Sesi Waktu</p>
+              <p className="text-sm font-bold text-slate-900 mb-3">Pilih Sesi Waktu</p>
               <div className="grid grid-cols-2 gap-2 mb-6">
                 {destination.slots?.map((slot) => {
                   const rem = slot.total_quota - slot.booked_quota;
@@ -160,18 +164,18 @@ export default function DestinationModal({ destination, onClose }) {
                       key={slot.id}
                       id={`slot-${slot.id}`}
                       onClick={() => !isFull && setSelectedSlot(slot)}
-                      className="p-3 rounded-xl text-center transition-all"
+                      className="p-3 rounded-xl text-center transition-all border"
                       style={{
                         cursor: isFull ? "not-allowed" : "pointer",
                         opacity: isFull ? 0.45 : 1,
                         ...(selectedSlot?.id === slot.id
-                          ? { background: "rgba(16,185,129,0.15)", border: "1px solid rgba(16,185,129,0.5)" }
-                          : { background: "rgba(255,255,255,0.04)", border: "1px solid #334155" }),
+                          ? { background: "#e6fcf5", borderColor: "#087f5b", boxShadow: "0 0 0 1px #087f5b" }
+                          : { background: "#fff", borderColor: "#e5e7eb" }),
                       }}
                     >
-                      <p className="text-xs font-bold text-white">{slot.time}</p>
-                      <p className="text-xs mt-1" style={{ color: isFull ? "#ef4444" : rem <= 20 ? "#f59e0b" : "#10b981" }}>
-                        {isFull ? "Habis" : `${rem} sisa`}
+                      <p className="text-xs font-bold text-slate-800">{slot.time}</p>
+                      <p className="text-[11px] mt-0.5 font-semibold" style={{ color: isFull ? "#ef4444" : rem <= 20 ? "#f59e0b" : "#087f5b" }}>
+                        {isFull ? "Habis" : `${rem} kuota sisa`}
                       </p>
                     </div>
                   );
@@ -182,37 +186,35 @@ export default function DestinationModal({ destination, onClose }) {
                 id="btn-next-booking"
                 onClick={() => setStep("booking")}
                 disabled={!selectedPackage || !selectedSlot}
-                className="w-full py-4 rounded-xl font-bold text-white text-lg transition-all"
+                className="w-full py-3.5 rounded-xl font-bold text-white text-base transition-all shadow-md"
                 style={{
-                  background: selectedPackage && selectedSlot
-                    ? "linear-gradient(135deg, #10b981, #059669)"
-                    : "#334155",
+                  background: selectedPackage && selectedSlot ? "#087f5b" : "#9ca3af",
                   cursor: selectedPackage && selectedSlot ? "pointer" : "not-allowed"
                 }}
               >
-                Lanjut Pesan — Rp{selectedPackage?.price?.toLocaleString("id-ID") || "—"}
+                Lanjut Pesan Tiket — Rp {selectedPackage?.price?.toLocaleString("id-ID") || "—"}
               </button>
             </div>
           </>
         )}
 
-        {/* ---- STEP: BOOKING FORM ---- */}
+        {/* STEP: BOOKING FORM */}
         {step === "booking" && (
           <div className="p-6">
-            <button onClick={() => setStep("detail")} className="flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-5 transition-colors">
-              ← Kembali
+            <button onClick={() => setStep("detail")} className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 mb-5 hover:underline">
+              ← Kembali ke Detail
             </button>
-            <h2 className="text-xl font-extrabold text-white mb-1">Data Pengunjung</h2>
-            <p className="text-sm text-slate-400 mb-6">{destination.name} · {selectedPackage?.title}</p>
+            <h2 className="text-xl font-bold text-slate-900 mb-1">Data Pengunjung</h2>
+            <p className="text-xs text-slate-500 mb-6">{destination.name} · {selectedPackage?.title}</p>
 
             <form id="booking-form" onSubmit={handleSubmit} className="space-y-4">
               {[
-                { id: "visitor_name", label: "Nama Lengkap *", type: "text", placeholder: "Nama sesuai KTP", required: true },
-                { id: "visitor_email", label: "Email *", type: "email", placeholder: "Tiket dikirim ke email ini", required: true },
-                { id: "visitor_phone", label: "No. HP (Opsional)", type: "tel", placeholder: "08xxxxxxxxxx", required: false },
+                { id: "visitor_name", label: "Nama Lengkap Pengunjung *", type: "text", placeholder: "Nama sesuai KTP", required: true },
+                { id: "visitor_email", label: "Email (Untuk Penerimaan Tiket) *", type: "email", placeholder: "email@domain.com", required: true },
+                { id: "visitor_phone", label: "No. WhatsApp / HP (Opsional)", type: "tel", placeholder: "08xxxxxxxxxx", required: false },
               ].map((field) => (
                 <div key={field.id}>
-                  <label htmlFor={field.id} className="block text-sm font-semibold text-slate-300 mb-2">{field.label}</label>
+                  <label htmlFor={field.id} className="block text-xs font-bold text-slate-700 mb-1.5">{field.label}</label>
                   <input
                     id={field.id}
                     type={field.type}
@@ -220,31 +222,27 @@ export default function DestinationModal({ destination, onClose }) {
                     required={field.required}
                     value={form[field.id]}
                     onChange={(e) => setForm({ ...form, [field.id]: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl text-white text-sm outline-none transition-all"
-                    style={{
-                      background: "#0f172a",
-                      border: "1px solid #334155",
-                    }}
-                    onFocus={(e) => (e.target.style.borderColor = "#10b981")}
-                    onBlur={(e) => (e.target.style.borderColor = "#334155")}
+                    className="w-full px-4 py-3 rounded-xl text-slate-900 text-sm border border-slate-300 outline-none focus:border-emerald-600 transition-all"
                   />
                 </div>
               ))}
 
-              {/* Summary */}
-              <div className="p-4 rounded-xl mt-2" style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.2)" }}>
-                <div className="space-y-2 text-sm">
-                  {[
-                    ["Destinasi", destination.name],
-                    ["Paket", selectedPackage?.title],
-                    ["Sesi", selectedSlot?.time],
-                    ["Harga", `Rp${selectedPackage?.price?.toLocaleString("id-ID")}`],
-                  ].map(([k, v]) => (
-                    <div key={k} className="flex justify-between">
-                      <span className="text-slate-400">{k}</span>
-                      <span className="text-white font-medium text-right max-w-48">{v}</span>
-                    </div>
-                  ))}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 mt-2 space-y-2 text-xs">
+                <div className="flex justify-between text-slate-600">
+                  <span>Destinasi</span>
+                  <span className="font-bold text-slate-800">{destination.name}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Paket Tiket</span>
+                  <span className="font-bold text-slate-800">{selectedPackage?.title}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Sesi Waktu</span>
+                  <span className="font-bold text-slate-800">{selectedSlot?.time}</span>
+                </div>
+                <div className="flex justify-between text-slate-900 pt-2 border-t font-bold text-sm">
+                  <span>Total Bayar</span>
+                  <span style={{ color: "#087f5b" }}>Rp {selectedPackage?.price?.toLocaleString("id-ID")}</span>
                 </div>
               </div>
 
@@ -252,72 +250,72 @@ export default function DestinationModal({ destination, onClose }) {
                 id="btn-submit-order"
                 type="submit"
                 disabled={loading}
-                className="w-full py-4 rounded-xl font-bold text-white text-lg transition-all"
-                style={{ background: loading ? "#334155" : "linear-gradient(135deg, #10b981, #059669)" }}
+                className="w-full py-3.5 rounded-xl font-bold text-white text-base transition-all shadow-md mt-4"
+                style={{ background: loading ? "#9ca3af" : "#087f5b" }}
               >
-                {loading ? "Memproses Pesanan..." : `Bayar & Dapatkan Tiket — Rp${selectedPackage?.price?.toLocaleString("id-ID")}`}
+                {loading ? "Memproses Pemesanan..." : "Bayar & Terbitkan Tiket Instant →"}
               </button>
             </form>
           </div>
         )}
 
-        {/* ---- STEP: SUCCESS / QR TICKET ---- */}
+        {/* STEP: SUCCESS & DYNAMIC QR TICKET */}
         {step === "success" && ticket && (
           <div className="p-6 text-center">
-            {/* Success Header */}
-            <div className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: "rgba(16,185,129,0.2)" }}>
-              <svg className="w-7 h-7 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
+            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-3 font-bold text-2xl">
+              ✓
             </div>
-            <h2 className="text-xl font-extrabold text-white mb-1">Tiket Berhasil Diterbitkan!</h2>
-            <p className="text-sm text-slate-400 mb-6">Tunjukkan QR Code ini kepada petugas gate saat masuk.</p>
+            <h2 className="text-xl font-bold text-slate-900 mb-1">Pemesanan Tiket Berhasil!</h2>
+            <p className="text-xs text-slate-500 mb-5">Tunjukkan QR Code berikut kepada petugas gate di pintu masuk.</p>
 
-            {/* Ticket Code */}
-            <div className="inline-block px-5 py-2 rounded-full text-sm font-bold mb-6" style={{ background: "rgba(16,185,129,0.15)", color: "#10b981", border: "1px solid rgba(16,185,129,0.3)" }}>
-              {ticket.ticket_code}
+            <div className="inline-block px-4 py-1.5 rounded-full text-xs font-mono font-bold mb-4 bg-emerald-50 text-emerald-800 border border-emerald-300">
+              Kode Tiket: {ticket.ticket_code}
             </div>
 
-            {/* Dynamic QR */}
-            <div className="relative mx-auto w-fit mb-4">
+            <div className="relative mx-auto w-fit mb-4 p-3 bg-slate-50 rounded-2xl border border-slate-200 shadow-inner">
               {qrDataUrl && (
                 <img
                   src={qrDataUrl}
-                  alt="QR Code Tiket"
+                  alt="Dynamic QR Code Tiket"
                   className="rounded-xl mx-auto"
-                  style={{ border: "2px solid rgba(16,185,129,0.4)" }}
                 />
               )}
-              {/* Countdown ring */}
               <div
-                className="absolute -bottom-3 -right-3 w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold"
-                style={{ background: "#0f172a", border: "2px solid #10b981", color: "#10b981" }}
+                className="absolute -bottom-2 -right-2 w-9 h-9 rounded-full bg-slate-900 text-emerald-400 font-bold text-xs flex items-center justify-center border-2 border-emerald-500 shadow"
               >
-                {countdown}
+                {countdown}s
               </div>
             </div>
 
-            <p className="text-xs text-slate-500 mb-6">
-              QR diperbarui secara otomatis setiap 30 detik untuk keamanan
+            <p className="text-[11px] text-slate-500 mb-6">
+              🔒 QR Code ini diperbarui secara otomatis setiap 30 detik untuk keamanan anti-screenshot.
             </p>
 
-            {/* Info */}
-            <div className="text-left p-4 rounded-xl mb-6" style={{ background: "#0f172a", border: "1px solid #334155" }}>
-              {[
-                ["Nama", ticket.visitor_name],
-                ["Destinasi", destination.name],
-                ["Tanggal", ticket.valid_date],
-                ["Status", ticket.status],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between py-1.5 border-b text-sm last:border-0" style={{ borderColor: "#1e293b" }}>
-                  <span className="text-slate-400">{k}</span>
-                  <span className="text-white font-medium">{v}</span>
-                </div>
-              ))}
+            <div className="text-left p-4 rounded-xl bg-slate-50 border border-slate-200 mb-6 text-xs space-y-2">
+              <div className="flex justify-between border-b pb-1.5">
+                <span className="text-slate-500">Nama Pengunjung</span>
+                <span className="font-bold text-slate-800">{ticket.visitor_name}</span>
+              </div>
+              <div className="flex justify-between border-b pb-1.5">
+                <span className="text-slate-500">Wisata</span>
+                <span className="font-bold text-slate-800">{destination.name}</span>
+              </div>
+              <div className="flex justify-between border-b pb-1.5">
+                <span className="text-slate-500">Tanggal Kunjungan</span>
+                <span className="font-bold text-slate-800">{ticket.valid_date}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Status Tiket</span>
+                <span className="font-bold text-emerald-700">VALID / ISSUED</span>
+              </div>
             </div>
 
-            <button id="btn-close-ticket" onClick={onClose} className="w-full py-3 rounded-xl text-sm font-semibold text-slate-400 hover:text-white transition-colors" style={{ background: "rgba(255,255,255,0.05)" }}>
-              Tutup
+            <button
+              id="btn-close-ticket"
+              onClick={onClose}
+              className="w-full py-3 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors"
+            >
+              Selesai / Tutup
             </button>
           </div>
         )}

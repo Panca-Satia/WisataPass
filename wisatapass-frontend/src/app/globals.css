@@ -1,17 +1,27 @@
 @import "tailwindcss";
 
 :root {
-  --bg-dark: #0f172a;
-  --bg-card: #1e293b;
-  --accent-green: #10b981;
-  --accent-blue: #3b82f6;
-  --text-light: #f8fafc;
-  --text-muted: #94a3b8;
-  --border-color: #334155;
+  --primary: #087f5b;
+  --primary-hover: #066b4c;
+  --primary-light: #e6fcf5;
+  --bg-light: #f7f8fa;
+  --text-main: #1f2937;
+  --text-muted: #6b7280;
+  --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
 }
 
 body {
-  background-color: var(--bg-dark);
-  color: var(--text-light);
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  background-color: var(--bg-light);
+  color: var(--text-main);
+  font-family: Arial, Helvetica, sans-serif;
+  min-height: 100vh;
+}
+
+/* Custom scrollbar for horizontal lists */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

@@ -1,29 +1,48 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import DestinationCard from "@/components/DestinationCard";
 import DestinationModal from "@/components/DestinationModal";
 
-import Link from "next/link";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const CATEGORIES = [
+  { name: "Pantai", icon: "🏖️" },
+  { name: "Alam", icon: "🏔️" },
+  { name: "Waterpark", icon: "💦" },
+  { name: "Zoo", icon: "🦁" },
+  { name: "Edukasi", icon: "🏛️" },
+  { name: "Taman Hiburan", icon: "🎢" },
+];
 
-const CATEGORIES = ["Semua", "Taman Hiburan & Pantai", "Budaya & Sejarah", "Alam & Petualangan", "Bahari"];
+const PROVINCES = [
+  "Semua Provinsi",
+  "DKI Jakarta",
+  "Jawa Barat",
+  "Jawa Tengah",
+  "Jawa Timur",
+  "Bali",
+  "Banten",
+  "Yogyakarta",
+];
 
 export default function Home() {
   const [destinations, setDestinations] = useState([]);
   const [filtered, setFiltered] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("Semua");
-  const [selected, setSelected] = useState(null);
+  const [province, setProvince] = useState("");
+  const [date, setDate] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [selectedDestination, setSelectedDestination] = useState(null);
 
   useEffect(() => {
     fetch(`${API_URL}/destinations`)
       .then((r) => r.json())
       .then((json) => {
-        setDestinations(json.data);
-        setFiltered(json.data);
+        setDestinations(json.data || []);
+        setFiltered(json.data || []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -31,154 +50,299 @@ export default function Home() {
 
   useEffect(() => {
     let result = destinations;
-    if (category !== "Semua") result = result.filter((d) => d.category === category);
-    if (search) result = result.filter((d) =>
-      d.name.toLowerCase().includes(search.toLowerCase()) ||
-      d.province.toLowerCase().includes(search.toLowerCase()) ||
-      d.city.toLowerCase().includes(search.toLowerCase())
-    );
+    if (selectedCategory) {
+      result = result.filter((d) => d.category?.toLowerCase().includes(selectedCategory.toLowerCase()));
+    }
+    if (province && province !== "Semua Provinsi") {
+      result = result.filter((d) => d.province?.toLowerCase() === province.toLowerCase());
+    }
+    if (search) {
+      result = result.filter((d) =>
+        d.name.toLowerCase().includes(search.toLowerCase()) ||
+        d.province.toLowerCase().includes(search.toLowerCase()) ||
+        d.city.toLowerCase().includes(search.toLowerCase())
+      );
+    }
     setFiltered(result);
-  }, [search, category, destinations]);
+  }, [search, province, selectedCategory, destinations]);
+
+  function handleSearchClick() {
+    let result = destinations;
+    if (province && province !== "Semua Provinsi") {
+      result = result.filter((d) => d.province?.toLowerCase() === province.toLowerCase());
+    }
+    if (search) {
+      result = result.filter((d) =>
+        d.name.toLowerCase().includes(search.toLowerCase()) ||
+        d.province.toLowerCase().includes(search.toLowerCase()) ||
+        d.city.toLowerCase().includes(search.toLowerCase())
+      );
+    }
+    setFiltered(result);
+  }
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: "#0f172a" }}>
-      {/* Top Navbar */}
-      <nav className="border-b px-8 py-4 flex items-center justify-between" style={{ borderColor: "rgba(255,255,255,0.08)", background: "rgba(15,23,42,0.8)", backdropFilter: "blur(12px)" }}>
-        <Link href="/" className="flex items-center gap-2 font-extrabold text-white text-xl">
-          <span className="text-emerald-400">Wisata</span>Pass
-        </Link>
+    <div className="min-h-screen bg-[#f7f8fa] text-[#1f2937]">
+      {/* ================= NAVBAR ================= */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
+        <div className="max-w-[1200px] mx-auto h-[70px] px-6 flex items-center justify-between">
+          <Link href="/" className="text-2xl font-bold text-[#087f5b]">
+            WisataPass
+          </Link>
 
-        <div className="flex items-center gap-4 text-xs font-bold">
-          <Link href="/my-tickets" id="nav-my-tickets" className="px-4 py-2 rounded-xl text-white transition-all flex items-center gap-1.5" style={{ background: "rgba(16,185,129,0.15)", border: "1px solid rgba(16,185,129,0.3)" }}>
-            🎫 Tiket Saya
-          </Link>
-          <Link href="/login" id="nav-login" className="px-4 py-2 rounded-xl text-slate-300 hover:text-white transition-all" style={{ background: "rgba(255,255,255,0.06)" }}>
-            Login Admin / Pengelola ➔
-          </Link>
+          <div className="flex items-center gap-6">
+            <Link href="/" className="text-sm text-slate-700 hover:text-[#087f5b] transition-colors font-medium hidden md:inline-block">
+              Jelajahi
+            </Link>
+            <Link href="#promo" className="text-sm text-slate-700 hover:text-[#087f5b] transition-colors font-medium hidden md:inline-block">
+              Promo
+            </Link>
+            <Link href="/my-tickets" className="text-sm text-slate-700 hover:text-[#087f5b] transition-colors font-medium flex items-center gap-1">
+              🎫 Tiket Saya
+            </Link>
+            <Link
+              href="/login"
+              className="border border-[#087f5b] text-[#087f5b] hover:bg-[#087f5b] hover:text-white transition-all px-4 py-2 rounded-lg text-sm font-bold"
+            >
+              Masuk
+            </Link>
+          </div>
         </div>
-      </nav>
+      </header>
 
-      {/* Hero */}
-      <div
-        className="relative flex flex-col items-center justify-center text-center px-6"
+      {/* ================= HERO ================= */}
+      <section
+        className="relative min-h-[450px] flex items-center justify-center px-4"
         style={{
-          minHeight: "55vh",
-          background: "linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f172a 100%)",
+          background: `linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url("https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1600&q=80") center/cover`,
         }}
       >
-        {/* Animated background dots */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          {[...Array(20)].map((_, i) => (
-            <div
-              key={i}
-              className="absolute rounded-full opacity-20 animate-pulse"
-              style={{
-                width: Math.random() * 4 + 2 + "px",
-                height: Math.random() * 4 + 2 + "px",
-                background: "#10b981",
-                top: Math.random() * 100 + "%",
-                left: Math.random() * 100 + "%",
-                animationDelay: Math.random() * 3 + "s",
-              }}
-            />
-          ))}
-        </div>
-
-        <div className="relative z-10">
-          {/* Badge */}
-          <div
-            className="inline-flex items-center gap-2 text-xs font-semibold px-4 py-1.5 rounded-full mb-6"
-            style={{ background: "rgba(16, 185, 129, 0.15)", border: "1px solid rgba(16, 185, 129, 0.3)", color: "#10b981" }}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            Platform Tiket Wisata #1 Indonesia
-          </div>
-
-          <h1 className="text-5xl md:text-7xl font-extrabold mb-4 text-white leading-tight">
-            Wisata<span style={{ color: "#10b981" }}>Pass</span>
+        <div className="w-full max-w-[1100px] text-white text-center py-12">
+          <h1 className="text-3xl md:text-5xl font-bold mb-3 leading-tight">
+            Temukan Tempat Wisata Impianmu
           </h1>
-          <p className="text-lg md:text-xl text-slate-300 mb-8 max-w-2xl mx-auto leading-relaxed">
-            Jelajahi ratusan destinasi wisata Indonesia. Pesan tiket, pilih jadwal, dan scan QR untuk masuk — semua dalam satu platform.
+          <p className="text-base md:text-xl text-slate-200 mb-8 max-w-2xl mx-auto">
+            Pesan tiket wisata di seluruh Indonesia dengan mudah
           </p>
 
-          {/* Search */}
-          <div
-            className="flex items-center gap-3 rounded-2xl px-5 py-4 mx-auto max-w-xl w-full"
-            style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)", backdropFilter: "blur(12px)" }}
-          >
-            <svg className="w-5 h-5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            <input
-              id="search-destination"
-              className="flex-1 bg-transparent text-white placeholder-slate-400 outline-none text-sm"
-              placeholder="Cari destinasi, kota, atau provinsi..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-        </div>
-      </div>
+          {/* Search Box */}
+          <div className="bg-white p-4 rounded-2xl shadow-2xl flex flex-col md:flex-row items-center gap-3 text-slate-800 max-w-4xl mx-auto">
+            <div className="w-full md:flex-1 text-left px-3 py-2 md:border-r border-slate-200">
+              <small className="block text-slate-400 text-xs font-bold mb-1">🔍 Cari Wisata</small>
+              <input
+                id="search"
+                type="text"
+                placeholder="Nama tempat wisata"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full outline-none border-none text-sm font-medium bg-transparent"
+              />
+            </div>
 
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-6 py-10">
-        {/* Category Filter */}
-        <div className="flex gap-3 overflow-x-auto pb-2 mb-8 scrollbar-hide">
-          {CATEGORIES.map((cat) => (
+            <div className="w-full md:flex-1 text-left px-3 py-2 md:border-r border-slate-200">
+              <small className="block text-slate-400 text-xs font-bold mb-1">📍 Provinsi</small>
+              <select
+                id="province"
+                value={province}
+                onChange={(e) => setProvince(e.target.value)}
+                className="w-full outline-none border-none text-sm font-medium bg-transparent cursor-pointer"
+              >
+                {PROVINCES.map((p) => (
+                  <option key={p} value={p === "Semua Provinsi" ? "" : p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="w-full md:flex-1 text-left px-3 py-2">
+              <small className="block text-slate-400 text-xs font-bold mb-1">📅 Tanggal</small>
+              <input
+                id="date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full outline-none border-none text-sm font-medium bg-transparent cursor-pointer"
+              />
+            </div>
+
             <button
-              key={cat}
-              id={`cat-${cat.replace(/\s+/g, "-").toLowerCase()}`}
-              onClick={() => setCategory(cat)}
-              className="shrink-0 px-5 py-2.5 rounded-full text-sm font-semibold transition-all duration-200"
-              style={
-                category === cat
-                  ? { background: "#10b981", color: "#fff", boxShadow: "0 0 20px rgba(16,185,129,0.4)" }
-                  : { background: "rgba(255,255,255,0.06)", color: "#94a3b8", border: "1px solid rgba(255,255,255,0.1)" }
-              }
+              onClick={handleSearchClick}
+              className="w-full md:w-auto bg-[#087f5b] hover:bg-[#066b4c] text-white font-bold px-6 py-3.5 rounded-xl transition-all shadow-md shrink-0"
             >
-              {cat}
+              Cari Wisata
             </button>
-          ))}
+          </div>
         </div>
+      </section>
 
-        {/* Results Header */}
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-white">
-            {loading ? "Memuat destinasi..." : `${filtered.length} Destinasi Wisata`}
-          </h2>
-        </div>
+      {/* ================= MAIN CONTENT ================= */}
+      <main className="max-w-[1200px] mx-auto px-6 py-12">
+        {/* KATEGORI WISATA */}
+        <section className="mb-14">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-2xl font-bold text-slate-800">Kategori Wisata</h2>
+            {selectedCategory && (
+              <button
+                onClick={() => setSelectedCategory("")}
+                className="text-xs font-bold text-[#087f5b] hover:underline"
+              >
+                Reset Filter (Lihat Semua)
+              </button>
+            )}
+          </div>
 
-        {/* Destination Grid */}
-        {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[...Array(3)].map((_, i) => (
-              <div key={i} className="animate-pulse rounded-2xl h-80" style={{ background: "#1e293b" }} />
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4">
+            {CATEGORIES.map((cat) => (
+              <div
+                key={cat.name}
+                id={`cat-${cat.name.toLowerCase().replace(/\s+/g, "-")}`}
+                onClick={() => setSelectedCategory(selectedCategory === cat.name ? "" : cat.name)}
+                className="bg-white p-5 rounded-2xl text-center cursor-pointer transition-all border hover:-translate-y-1 hover:shadow-lg"
+                style={{
+                  borderColor: selectedCategory === cat.name ? "#087f5b" : "#edf2f7",
+                  background: selectedCategory === cat.name ? "#e6fcf5" : "#ffffff",
+                  boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                }}
+              >
+                <div className="text-3xl mb-2">{cat.icon}</div>
+                <p className="text-sm font-bold text-slate-800">{cat.name}</p>
+              </div>
             ))}
           </div>
-        ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-24 text-slate-500">
-            <svg className="w-16 h-16 mb-4 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <p className="text-lg font-medium">Destinasi tidak ditemukan</p>
-            <p className="text-sm mt-1">Coba kata kunci lain atau ganti kategori</p>
+        </section>
+
+        {/* WISATA POPULER */}
+        <section className="mb-14">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-2xl font-bold text-slate-800">Wisata Populer</h2>
+            <span className="text-xs text-slate-400 font-medium">
+              Menampilkan {filtered.length} destinasi
+            </span>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filtered.map((dest) => (
-              <DestinationCard key={dest.id} destination={dest} onClick={() => setSelected(dest)} />
+
+          {loading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
+              {[...Array(4)].map((_, i) => (
+                <div key={i} className="bg-slate-200 h-64 rounded-xl animate-pulse" />
+              ))}
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="bg-white rounded-2xl p-12 text-center border border-slate-200">
+              <p className="text-lg font-bold text-slate-700">Wisata Tidak Ditemukan</p>
+              <p className="text-sm text-slate-400 mt-1">Coba sesuaikan nama tempat wisata atau filter provinsi.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
+              {filtered.map((dest) => (
+                <DestinationCard
+                  key={dest.id}
+                  destination={dest}
+                  onClick={() => setSelectedDestination(dest)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* JELAJAHI BERDASARKAN PROVINSI */}
+        <section className="mb-14">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-2xl font-bold text-slate-800">Jelajahi Berdasarkan Provinsi</h2>
+          </div>
+
+          <div className="flex gap-3 overflow-x-auto pb-3 scrollbar-hide">
+            {PROVINCES.filter((p) => p !== "Semua Provinsi").map((p) => (
+              <div
+                key={p}
+                onClick={() => setProvince(province === p ? "" : p)}
+                className="whitespace-nowrap bg-white px-5 py-3 rounded-full border border-slate-200 text-sm font-semibold text-slate-700 cursor-pointer transition-all hover:border-[#087f5b] hover:text-[#087f5b]"
+                style={
+                  province === p
+                    ? { borderColor: "#087f5b", color: "#087f5b", background: "#e6fcf5" }
+                    : {}
+                }
+              >
+                {p}
+              </div>
             ))}
           </div>
-        )}
-      </div>
+        </section>
 
-      {/* Destination Detail Modal */}
-      {selected && <DestinationModal destination={selected} onClose={() => setSelected(null)} />}
+        {/* PROMO */}
+        <section id="promo" className="mb-8">
+          <div
+            className="rounded-2xl p-8 md:p-10 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl"
+            style={{
+              background: "linear-gradient(100deg, #087f5b, #0ca678)",
+            }}
+          >
+            <div>
+              <h2 className="text-2xl md:text-3xl font-extrabold mb-2">🎟️ Liburan Lebih Hemat!</h2>
+              <p className="text-slate-100 text-sm md:text-base">
+                Dapatkan promo tiket wisata pilihan hanya di WisataPass.
+              </p>
+            </div>
+            <button
+              onClick={() => alert("Promo menarik siap digunakan saat checkout tiket pilihan Anda!")}
+              className="bg-white text-[#087f5b] hover:bg-slate-100 font-bold px-6 py-3 rounded-xl transition-all shadow-md shrink-0 text-sm"
+            >
+              Lihat Promo
+            </button>
+          </div>
+        </section>
+      </main>
 
-      {/* Footer */}
-      <footer className="border-t text-center py-8 text-slate-500 text-sm mt-20" style={{ borderColor: "#1e293b" }}>
-        © 2026 WisataPass — Platform Tiket Wisata Indonesia
+      {/* ================= FOOTER ================= */}
+      <footer className="bg-[#111827] text-white mt-16">
+        <div className="max-w-[1200px] mx-auto px-6 py-14 grid grid-cols-1 md:grid-cols-4 gap-10">
+          <div>
+            <h3 className="text-xl font-bold mb-4 text-[#087f5b]">WisataPass</h3>
+            <p className="text-slate-400 text-sm leading-relaxed">
+              Platform pemesanan tiket wisata untuk menjelajahi destinasi terbaik di seluruh Indonesia.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-base font-bold mb-4">WisataPass</h3>
+            <div className="space-y-2 text-sm text-slate-400">
+              <p><Link href="/" className="hover:text-white transition-colors">Tentang Kami</Link></p>
+              <p><Link href="/" className="hover:text-white transition-colors">Cara Pemesanan</Link></p>
+              <p><Link href="#promo" className="hover:text-white transition-colors">Promo</Link></p>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-base font-bold mb-4">Bantuan</h3>
+            <div className="space-y-2 text-sm text-slate-400">
+              <p><a href="#" className="hover:text-white transition-colors">Pusat Bantuan</a></p>
+              <p><a href="#" className="hover:text-white transition-colors">Syarat & Ketentuan</a></p>
+              <p><a href="#" className="hover:text-white transition-colors">Kebijakan Privasi</a></p>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-base font-bold mb-4">Ikuti Kami</h3>
+            <div className="space-y-2 text-sm text-slate-400">
+              <p>Instagram</p>
+              <p>TikTok</p>
+              <p>Facebook</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-slate-800 text-center py-6 text-xs text-slate-500">
+          © 2026 WisataPass. All Rights Reserved.
+        </div>
       </footer>
+
+      {/* Destination Modal */}
+      {selectedDestination && (
+        <DestinationModal
+          destination={selectedDestination}
+          onClose={() => setSelectedDestination(null)}
+        />
+      )}
     </div>
   );
 }
