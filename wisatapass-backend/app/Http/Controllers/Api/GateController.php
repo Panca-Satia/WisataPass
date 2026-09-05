@@ -6,178 +6,180 @@ use App\Http\Controllers\Controller;
 use App\Models\Ticket;
 use App\Models\GateLog;
 use App\Models\Destination;
-use App\Services\DynamicQrService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Str;
 
 class GateController extends Controller
 {
     /**
-     * Offline gate sync: download active tickets & seeds for officer's destination.
+     * GET /api/v1/pengelola/gate/sync
+     * Offline gate sync: download tiket aktif untuk destinasi pengelola
      */
     public function sync(Request $request): JsonResponse
     {
         $user = $request->user();
 
-        $query = Ticket::where('status', 'ISSUED');
+        $query = Ticket::where('status', 'ISSUED')
+            ->whereDate('valid_date', '>=', now()->toDateString());
 
-        // Scope to officer's tenant destinations if not SUPERADMIN
-        if ($user && $user->role !== 'SUPERADMIN' && $user->tenant_id) {
-            $destIds = Destination::where('tenant_id', $user->tenant_id)->pluck('id');
+        // Scope ke destinasi milik pengelola ini
+        if ($user && $user->role === 'PENGELOLA') {
+            $destIds = Destination::where('pengelola_id', $user->id)->pluck('id');
             $query->whereIn('destination_id', $destIds);
         }
 
         $tickets = $query->get();
 
-        $activeSeeds = $tickets->map(function ($t) {
-            return [
-                'ticket_code' => $t->ticket_code,
-                'seed_secret' => $t->qr_seed_secret,
-                'status' => $t->status,
-                'destination_id' => $t->destination_id,
-                'valid_date' => $t->valid_date
-            ];
-        });
+        $activeSeeds = $tickets->map(fn($t) => [
+            'ticket_code'    => $t->ticket_code,
+            'seed_secret'    => $t->qr_seed_secret,
+            'status'         => $t->status,
+            'destination_id' => $t->destination_id,
+            'valid_date'     => $t->valid_date,
+        ]);
 
         return response()->json([
-            'status' => 'success',
-            'sync_timestamp' => date('Y-m-d H:i:s'),
-            'active_seeds' => $activeSeeds
+            'status'         => 'success',
+            'sync_timestamp' => now()->toDateTimeString(),
+            'total'          => $tickets->count(),
+            'active_seeds'   => $activeSeeds,
         ]);
     }
 
     /**
-     * Live 6-Layer QR Ticket Validation Engine for Mobile App.
+     * POST /api/v1/pengelola/gate/validate
+     * Live 6-Layer QR Ticket Validation Engine untuk Mobile App
+     *
+     * QR Payload format (base64 JSON): { "tc": ticket_code, "ts": window, "sig": hmac_prefix }
      */
     public function validateQR(Request $request): JsonResponse
     {
         $request->validate([
-            'qr_data' => 'required|string',
-            'destination_id' => 'nullable|string'
+            'qr_data'        => 'required|string',
+            'destination_id' => 'nullable|uuid',
         ]);
 
-        $user = $request->user();
+        $user   = $request->user();
         $qrData = $request->input('qr_data');
 
-        // Parse Payload Code & Hash
-        $parts = explode(':', trim($qrData));
-        if (count($parts) !== 2) {
-            return response()->json([
-                'status' => 'rejected',
-                'reason' => 'FORMAT_INVALID',
-                'message' => '❌ FORMAT QR CODE INVALID'
-            ], 400);
+        // === LAYER 1: Format validation ===
+        $decoded = base64_decode($qrData, true);
+        if (!$decoded) {
+            return $this->reject('FORMAT_INVALID', '❌ FORMAT QR CODE TIDAK VALID', 400);
         }
 
-        $ticketCode = $parts[0];
-        $receivedHash = $parts[1];
+        $payload = json_decode($decoded, true);
+        if (!isset($payload['tc'], $payload['ts'], $payload['sig'])) {
+            return $this->reject('FORMAT_INVALID', '❌ FORMAT QR CODE TIDAK VALID', 400);
+        }
 
-        // 1. Cek: Tiket ada?
-        $ticket = Ticket::with(['destination', 'order.package'])->where('ticket_code', $ticketCode)->first();
+        $ticketCode = $payload['tc'];
+
+        // === LAYER 2: Ticket existence ===
+        $ticket = Ticket::with(['destination', 'order'])->where('ticket_code', $ticketCode)->first();
         if (!$ticket) {
-            return response()->json([
-                'status' => 'rejected',
-                'reason' => 'TICKET_NOT_FOUND',
-                'message' => '❌ TIKET TIDAK DITEMUKAN'
-            ], 404);
+            return $this->reject('TICKET_NOT_FOUND', '❌ TIKET TIDAK DITEMUKAN', 404);
         }
 
-        // 2. Cek: Tiket milik wisata tersebut?
-        $officerTenantId = $user ? $user->tenant_id : null;
-        if ($officerTenantId && $ticket->destination && $ticket->destination->tenant_id !== $officerTenantId && $user->role !== 'SUPERADMIN') {
-            return response()->json([
-                'status' => 'rejected',
-                'reason' => 'WRONG_DESTINATION',
-                'message' => '❌ TIKET TIDAK BERLAKU DI WISATA INI',
-                'ticket_destination' => $ticket->destination->name
-            ], 403);
+        // === LAYER 3: Destination ownership ===
+        if ($user && $user->role === 'PENGELOLA') {
+            $myDestIds = Destination::where('pengelola_id', $user->id)->pluck('id')->toArray();
+            if (!in_array($ticket->destination_id, $myDestIds)) {
+                return $this->reject('WRONG_DESTINATION', '❌ TIKET TIDAK BERLAKU DI WISATA INI', 403);
+            }
         }
 
-        // 3. Cek: QR Valid? (TOTP HMAC-SHA256 Verification)
-        $isValidQR = DynamicQrService::verifyToken($ticketCode, $ticket->qr_seed_secret, $receivedHash);
-        if (!$isValidQR) {
-            GateLog::create([
-                'id' => (string) Str::uuid(),
-                'ticket_code' => $ticketCode,
-                'scan_timestamp' => now(),
-                'validation_status' => 'REJECTED_EXPIRED'
-            ]);
-
-            return response()->json([
-                'status' => 'rejected',
-                'reason' => 'DYNAMIC_QR_EXPIRED',
-                'message' => '❌ DYNAMIC QR EXPIRED / SCREENSHOT INVALID'
-            ], 422);
+        // === LAYER 4: HMAC-SHA256 Signature Verification ===
+        $window        = $payload['ts'];
+        $currentWindow = floor(time() / 30);
+        // Terima jika window masih dalam ±1 (30 detik toleransi)
+        $isValidSig = false;
+        for ($w = $currentWindow - 1; $w <= $currentWindow + 1; $w++) {
+            $verifyPayload = $ticketCode . '|' . $w;
+            $hmac          = hash_hmac('sha256', $verifyPayload, $ticket->qr_seed_secret);
+            if (substr($hmac, 0, 16) === $payload['sig'] && $w == $window) {
+                $isValidSig = true;
+                break;
+            }
         }
 
-        // 4. Cek: Tanggal kunjungan sesuai?
-        $today = date('Y-m-d');
-        if ($ticket->valid_date !== $today) {
-            return response()->json([
-                'status' => 'rejected',
-                'reason' => 'INVALID_DATE',
-                'message' => "❌ TIKET TIDAK BERLAKU UNTUK HARI INI (Berlaku: {$ticket->valid_date})"
-            ], 422);
+        if (!$isValidSig) {
+            $this->logGate($ticketCode, $ticket->destination_id, $user?->id, 'REJECTED_QR_INVALID', 'QR expired or screenshot');
+            return $this->reject('DYNAMIC_QR_EXPIRED', '❌ QR KODE EXPIRED / SCREENSHOT TIDAK VALID', 422);
         }
 
-        // 5. Cek: Tiket belum digunakan?
-        if ($ticket->status === 'CHECKED_IN') {
-            return response()->json([
-                'status' => 'rejected',
-                'reason' => 'ALREADY_USED',
-                'message' => '❌ TIKET SUDAH DIGUNAKAN',
-                'ticket_code' => $ticketCode
-            ], 409);
+        // === LAYER 5: Date validation ===
+        $today = now()->toDateString();
+        if ((string) $ticket->valid_date !== $today) {
+            return $this->reject('INVALID_DATE', "❌ TIKET TIDAK BERLAKU HARI INI (Berlaku: {$ticket->valid_date})", 422);
         }
 
-        // 6. Cek: Pembayaran sudah berhasil?
+        // === LAYER 6: Already used? ===
+        if ($ticket->status === 'USED') {
+            $this->logGate($ticketCode, $ticket->destination_id, $user?->id, 'REJECTED_ALREADY_USED', 'Tiket sudah digunakan');
+            return $this->reject('ALREADY_USED', '❌ TIKET SUDAH DIGUNAKAN', 409);
+        }
+
+        // === LAYER 7: Payment confirmed? ===
         if (!$ticket->order || $ticket->order->payment_status !== 'PAID') {
-            return response()->json([
-                'status' => 'rejected',
-                'reason' => 'UNPAID',
-                'message' => '❌ TIKET BELUM DIBAYAR'
-            ], 402);
+            return $this->reject('UNPAID', '❌ TIKET BELUM DIBAYAR', 402);
         }
 
-        // ALL 6 CHECKS PASSED -> Check-in Successful!
-        $ticket->status = 'CHECKED_IN';
-        $ticket->save();
-
-        GateLog::create([
-            'id' => (string) Str::uuid(),
-            'ticket_code' => $ticketCode,
-            'attraction_id' => null,
-            'gate_officer_user_id' => $user ? $user->id : null,
-            'scan_timestamp' => now(),
-            'validation_status' => 'ACCEPTED'
-        ]);
+        // ALL LAYERS PASSED → Mark as USED
+        $ticket->update(['status' => 'USED', 'used_at' => now()]);
+        $this->logGate($ticketCode, $ticket->destination_id, $user?->id, 'ACCEPTED', null);
 
         return response()->json([
-            'status' => 'accepted',
-            'message' => '✅ TIKET VALID',
-            'data' => [
-                'ticket_code' => $ticketCode,
-                'visitor_name' => $ticket->visitor_name,
-                'destination_name' => $ticket->destination ? $ticket->destination->name : 'N/A',
-                'package_title' => $ticket->order && $ticket->order->package ? $ticket->order->package->title : 'N/A',
-                'valid_date' => $ticket->valid_date,
-                'quantity' => $ticket->order ? $ticket->order->quantity : 1,
-                'status' => 'CHECK-IN BERHASIL'
-            ]
+            'status'  => 'accepted',
+            'message' => '✅ TIKET VALID — SILAKAN MASUK',
+            'data'    => [
+                'ticket_code'      => $ticketCode,
+                'visitor_name'     => $ticket->visitor_name,
+                'destination_name' => $ticket->destination?->name ?? 'N/A',
+                'package_title'    => $ticket->order?->package?->title ?? 'N/A',
+                'valid_date'       => $ticket->valid_date,
+                'used_at'          => now()->toDateTimeString(),
+            ],
         ]);
     }
 
     /**
-     * Get checked-in history logs for officer's destination.
+     * GET /api/v1/pengelola/gate/logs
+     * Pengelola: Lihat log scan di destinasinya
      */
-    public function history(Request $request): JsonResponse
+    public function logs(Request $request): JsonResponse
     {
-        $logs = GateLog::with('ticket')->orderByDesc('scan_timestamp')->take(50)->get();
+        $user    = $request->user();
+        $destIds = Destination::where('pengelola_id', $user->id)->pluck('id');
 
-        return response()->json([
-            'status' => 'success',
-            'data' => $logs
+        $logs = GateLog::with('ticket')
+            ->whereIn('destination_id', $destIds)
+            ->when($request->date, fn($q) => $q->whereDate('scan_timestamp', $request->date))
+            ->orderByDesc('scan_timestamp')
+            ->take(100)
+            ->get();
+
+        return response()->json(['status' => 'success', 'data' => $logs]);
+    }
+
+    // ==========================================
+    // Private helpers
+    // ==========================================
+
+    private function reject(string $reason, string $message, int $status): JsonResponse
+    {
+        return response()->json(['status' => 'rejected', 'reason' => $reason, 'message' => $message], $status);
+    }
+
+    private function logGate(string $ticketCode, ?string $destId, ?int $officerId, string $validationStatus, ?string $reason): void
+    {
+        GateLog::create([
+            'ticket_code'       => $ticketCode,
+            'destination_id'    => $destId,
+            'gate_officer_id'   => $officerId,
+            'scan_timestamp'    => now(),
+            'validation_status' => $validationStatus,
+            'rejection_reason'  => $reason,
         ]);
     }
 }

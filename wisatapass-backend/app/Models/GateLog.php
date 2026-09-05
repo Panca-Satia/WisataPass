@@ -3,29 +3,44 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class GateLog extends Model
 {
-    use HasUuids;
+    protected $keyType      = 'string';
+    public    $incrementing = false;
 
     protected $fillable = [
-        'ticket_code',
-        'attraction_id',
-        'gate_officer_user_id',
-        'scan_timestamp',
-        'validation_status',
-        'is_synced_offline'
+        'ticket_code', 'destination_id', 'gate_officer_id',
+        'scan_timestamp', 'validation_status', 'rejection_reason', 'is_offline_sync',
     ];
 
-    public function ticket(): BelongsTo
+    protected $casts = [
+        'scan_timestamp'  => 'datetime',
+        'is_offline_sync' => 'boolean',
+    ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (GateLog $model) {
+            if (empty($model->id)) {
+                $model->id = (string) Str::uuid();
+            }
+        });
+    }
+
+    public function ticket()
     {
         return $this->belongsTo(Ticket::class, 'ticket_code', 'ticket_code');
     }
 
-    public function attraction(): BelongsTo
+    public function destination()
     {
-        return $this->belongsTo(Attraction::class);
+        return $this->belongsTo(Destination::class);
+    }
+
+    public function officer()
+    {
+        return $this->belongsTo(User::class, 'gate_officer_id');
     }
 }

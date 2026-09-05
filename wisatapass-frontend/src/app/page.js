@@ -94,8 +94,8 @@ export default function Home() {
             <Link href="/" className="text-sm text-slate-700 hover:text-[#087f5b] transition-colors font-medium hidden md:inline-block">
               Jelajahi
             </Link>
-            <Link href="#promo" className="text-sm text-slate-700 hover:text-[#087f5b] transition-colors font-medium hidden md:inline-block">
-              Promo
+            <Link href="/daftar-partner" className="text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg border border-emerald-200 transition-all hidden md:inline-block">
+              🤝 Daftar Partner
             </Link>
             <Link href="/my-tickets" className="text-sm text-slate-700 hover:text-[#087f5b] transition-colors font-medium flex items-center gap-1">
               🎫 Tiket Saya
@@ -104,7 +104,7 @@ export default function Home() {
               href="/login"
               className="border border-[#087f5b] text-[#087f5b] hover:bg-[#087f5b] hover:text-white transition-all px-4 py-2 rounded-lg text-sm font-bold"
             >
-              Masuk
+              Masuk / Dashboard
             </Link>
           </div>
         </div>

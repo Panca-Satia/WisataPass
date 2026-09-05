@@ -3,30 +3,39 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class TicketPackage extends Model
 {
-    use HasUuids;
+    protected $keyType      = 'string';
+    public    $incrementing = false;
 
     protected $fillable = [
-        'destination_id',
-        'title',
-        'nationality_type',
-        'day_type',
-        'price',
-        'validity_description'
+        'destination_id', 'title', 'nationality_type', 'day_type',
+        'price', 'max_per_order', 'description', 'is_active',
     ];
 
-    public function destination(): BelongsTo
+    protected $casts = [
+        'price'       => 'float',
+        'is_active'   => 'boolean',
+    ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (TicketPackage $model) {
+            if (empty($model->id)) {
+                $model->id = (string) Str::uuid();
+            }
+        });
+    }
+
+    public function destination()
     {
         return $this->belongsTo(Destination::class);
     }
 
-    public function slots(): HasMany
+    public function orders()
     {
-        return $this->hasMany(QuotaSlot::class);
+        return $this->hasMany(Order::class, 'package_id');
     }
 }

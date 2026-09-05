@@ -177,80 +177,123 @@ export default function MyTicketsPage() {
           ))}
         </div>
 
-        {/* Ticket List */}
+        {/* Orders & Tickets List */}
         {loading ? (
           <div className="space-y-4">
             {[...Array(3)].map((_, i) => (
               <div key={i} className="h-32 rounded-2xl animate-pulse" style={{ background: "#1e293b" }} />
             ))}
           </div>
-        ) : filteredTickets.length === 0 ? (
+        ) : orders.length === 0 ? (
           <div className="text-center py-20 rounded-2xl" style={{ background: "#1e293b", border: "1px solid #334155" }}>
-            <svg className="w-16 h-16 text-slate-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 001.105 1.79degM5 19a2 2 0 00-2-2v-3a2 2 0 011.105-1.79M19 5a2 2 0 012 2v3a2 2 0 01-1.105 1.79M19 19a2 2 0 012-2v-3a2 2 0 00-1.105-1.79" />
-            </svg>
-            <p className="text-lg font-bold text-white">Belum Ada Tiket</p>
-            <p className="text-sm text-slate-400 mt-1 mb-6">Anda belum memiliki pemesanan tiket dalam kategori ini.</p>
-            <Link href="/" className="px-6 py-3 rounded-xl text-sm font-bold text-white" style={{ background: "linear-gradient(135deg, #10b981, #059669)" }}>
-              Cari Wisata Sekarang →
+            <p className="text-lg font-bold text-white">Belum Ada Pemesanan Tiket</p>
+            <p className="text-sm text-slate-400 mt-1 mb-6">Anda belum memiliki riwayat transaksi tiket di WisataPass.</p>
+            <Link href="/" className="px-6 py-3 rounded-xl text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700">
+              Cari & Pesan Tiket Wisata →
             </Link>
           </div>
         ) : (
-          <div className="space-y-4">
-            {filteredTickets.map((t) => {
-              const statusColor = t.status === "ISSUED" ? "#10b981" : t.status === "CHECKED_IN" ? "#3b82f6" : "#ef4444";
-              const statusLabel = t.status === "ISSUED" ? "Siap Digunakan" : t.status === "CHECKED_IN" ? "Sudah Check-In" : "Dibatalkan";
+          <div className="space-y-6">
+            {orders.map((order) => {
+              const isPaid = order.payment_status === "PAID";
+              const isPending = order.payment_status === "PENDING";
 
               return (
                 <div
-                  key={t.id}
-                  id={`ticket-card-${t.ticket_code}`}
-                  className="p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-6 transition-all"
-                  style={{ background: "#1e293b", border: "1px solid #334155" }}
+                  key={order.id}
+                  className="p-6 rounded-2xl bg-slate-900 border border-slate-800 text-white shadow-lg space-y-4"
                 >
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-xl flex items-center justify-center font-bold text-lg text-emerald-400 shrink-0" style={{ background: "rgba(16,185,129,0.15)" }}>
-                      🎫
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-800 pb-4">
+                    <div>
+                      <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-slate-800 text-emerald-400">
+                        {order.invoice_number}
+                      </span>
+                      <span className="text-xs text-slate-400 ml-3">
+                        Tanggal Kunjungan: <strong className="text-slate-200">{order.visit_date}</strong>
+                      </span>
                     </div>
                     <div>
-                      <div className="flex items-center gap-3 mb-1">
-                        <span className="text-xs font-mono font-bold px-3 py-1 rounded-full" style={{ background: "rgba(16,185,129,0.15)", color: "#10b981", border: "1px solid rgba(16,185,129,0.3)" }}>
-                          {t.ticket_code}
-                        </span>
-                        <span className="text-xs font-bold px-3 py-1 rounded-full" style={{ background: `${statusColor}20`, color: statusColor }}>
-                          {statusLabel}
-                        </span>
-                      </div>
-                      <h3 className="text-lg font-bold text-white mt-1">{t.destination?.name || "Destinasi Wisata"}</h3>
-                      <p className="text-xs text-slate-400 mt-0.5">{t.package?.title || "Tiket Reguler"} · Tanggal Kunjungan: <strong className="text-white">{t.valid_date}</strong></p>
-                      <p className="text-xs text-slate-500 mt-1">Pengunjung: {t.visitor_name} · Total Bayar: Rp{(t.order?.total_amount || 0).toLocaleString("id-ID")}</p>
+                      <span
+                        className={`text-xs font-bold px-3 py-1 rounded-full ${
+                          isPaid
+                            ? "bg-emerald-500/20 text-emerald-400"
+                            : isPending
+                            ? "bg-amber-500/20 text-amber-400"
+                            : "bg-rose-500/20 text-rose-400"
+                        }`}
+                      >
+                        {order.payment_status}
+                      </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    {t.status === "ISSUED" && (
-                      <button
-                        id={`btn-open-qr-${t.ticket_code}`}
-                        onClick={() => setSelectedTicket(t)}
-                        className="px-5 py-3 rounded-xl text-xs font-bold text-white transition-all"
-                        style={{ background: "linear-gradient(135deg, #10b981, #059669)", boxShadow: "0 4px 16px rgba(16,185,129,0.3)" }}
-                      >
-                        Tampilkan QR Code 📲
-                      </button>
-                    )}
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                      <h3 className="text-xl font-bold text-white">{order.destination?.name || "Destinasi Wisata"}</h3>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Paket: <strong className="text-slate-300">{order.package?.title}</strong> · {order.quantity} Tiket · Total:{" "}
+                        <strong className="text-emerald-400">Rp {order.total_amount?.toLocaleString("id-ID")}</strong>
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">Pengunjung: {order.visitor_name} ({order.visitor_email})</p>
+                    </div>
 
-                    {t.status === "ISSUED" && (
+                    {isPending && (
                       <button
-                        id={`btn-cancel-${t.ticket_code}`}
-                        onClick={() => handleCancelTicket(t.ticket_code)}
-                        disabled={cancelling}
-                        className="px-4 py-3 rounded-xl text-xs font-bold text-red-400 hover:bg-red-500/10 transition-colors border"
-                        style={{ borderColor: "rgba(239, 68, 68, 0.3)" }}
+                        onClick={async () => {
+                          // Simulate Midtrans notification/payment completion
+                          try {
+                            const res = await fetch(`${API_URL}/payments/midtrans-notification`, {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                order_id: order.id,
+                                transaction_status: "settlement",
+                              }),
+                            });
+                            if (res.ok) {
+                              alert("Pembayaran Berhasil Disimulasikan! E-Ticket QR Code telah diterbitkan.");
+                              const token = localStorage.getItem("wisatapass_customer_token") || localStorage.getItem("wisatapass_token");
+                              fetchMyOrders(token);
+                            }
+                          } catch (err) {
+                            alert("Gagal memproses simulasi pembayaran.");
+                          }
+                        }}
+                        className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow"
                       >
-                        Batalkan
+                        💳 Simulasikan Pembayaran Berhasil
                       </button>
                     )}
                   </div>
+
+                  {/* Individual E-Tickets list if PAID */}
+                  {isPaid && order.tickets?.length > 0 && (
+                    <div className="pt-4 border-t border-slate-800 space-y-3">
+                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">E-Ticket QR Code (Tunjukkan di Gate):</p>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {order.tickets.map((t) => (
+                          <div
+                            key={t.id}
+                            className="p-4 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-between"
+                          >
+                            <div>
+                              <p className="text-xs font-mono font-bold text-emerald-400">{t.ticket_code}</p>
+                              <p className="text-xs text-slate-300 font-medium mt-0.5">{t.visitor_name}</p>
+                              <p className="text-[11px] text-slate-400">Status: <strong className="text-emerald-400">{t.status}</strong></p>
+                            </div>
+                            {t.status === "ISSUED" && (
+                              <button
+                                onClick={() => setSelectedTicket({ ...t, destination: order.destination })}
+                                className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700"
+                              >
+                                Lihat QR 📲
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
