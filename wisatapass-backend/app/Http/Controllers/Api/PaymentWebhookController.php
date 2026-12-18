@@ -40,25 +40,49 @@ class PaymentWebhookController extends Controller
                 'paid_at'                 => now(),
             ]);
 
-            // Ensure Ticket records exist for each quantity item
+            // Ensure Ticket records exist: 1 Orang = 1 Tiket = 1 Dynamic QR Code
             $existingTicketsCount = Ticket::where('order_id', $order->id)->count();
 
             if ($existingTicketsCount === 0) {
-                for ($i = 0; $i < $order->quantity; $i++) {
-                    $suffix = $order->quantity > 1 ? ' #' . ($i + 1) : '';
-                    Ticket::create([
-                        'order_id'       => $order->id,
-                        'destination_id' => $order->destination_id,
-                        'visitor_name'   => $order->visitor_name . $suffix,
-                        'valid_date'     => $order->visit_date,
-                        'status'         => 'ISSUED',
-                    ]);
+                $orderItems = $order->orderItems()->with('ticketPackage')->get();
+
+                if ($orderItems->count() > 0) {
+                    $counter = 1;
+                    foreach ($orderItems as $item) {
+                        $packageTitle = $item->ticketPackage?->title ?? 'Tiket Masuk';
+                        for ($i = 0; $i < $item->quantity; $i++) {
+                            $suffix = " ({$packageTitle} #" . ($i + 1) . ")";
+                            Ticket::create([
+                                'order_id'          => $order->id,
+                                'destination_id'    => $order->destination_id,
+                                'ticket_package_id' => $item->ticket_package_id,
+                                'ticket_type_title' => $packageTitle,
+                                'visitor_name'      => $order->visitor_name . $suffix,
+                                'valid_date'        => $order->visit_date,
+                                'status'            => 'ISSUED',
+                            ]);
+                            $counter++;
+                        }
+                    }
+                } else {
+                    for ($i = 0; $i < $order->quantity; $i++) {
+                        $suffix = $order->quantity > 1 ? ' #' . ($i + 1) : '';
+                        Ticket::create([
+                            'order_id'          => $order->id,
+                            'destination_id'    => $order->destination_id,
+                            'ticket_package_id' => $order->package_id,
+                            'ticket_type_title' => $order->package?->title ?? 'Tiket Masuk',
+                            'visitor_name'      => $order->visitor_name . $suffix,
+                            'valid_date'        => $order->visit_date,
+                            'status'            => 'ISSUED',
+                        ]);
+                    }
                 }
             } else {
                 Ticket::where('order_id', $order->id)->update(['status' => 'ISSUED']);
             }
 
-            Log::info("Payment Settled & E-Tickets Generated for Order: {$orderId}");
+            Log::info("Payment Settled & 1-Orang-1-Tiket-1-QR Generated for Order: {$orderId}");
 
         } elseif (in_array($transactionStatus, ['expire', 'cancel', 'deny', 'failed'], true)) {
             $order->update(['payment_status' => strtoupper($transactionStatus)]);

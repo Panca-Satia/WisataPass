@@ -116,4 +116,18 @@ class PayoutController extends Controller
 
         return response()->json($payouts);
     }
+
+    /**
+     * GET /api/v1/admin/pengelola-list
+     * Admin: dapatkan daftar semua pengelola untuk dropdown payout
+     */
+    public function pengelolaList(Request $request)
+    {
+        $pengelola = User::where('role', 'PENGELOLA')
+            ->select('id', 'name', 'email', 'phone')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json(['data' => $pengelola]);
+    }
 }

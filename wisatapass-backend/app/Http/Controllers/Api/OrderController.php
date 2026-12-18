@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Destination;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Ticket;
 use App\Models\TicketPackage;
 use Illuminate\Http\Request;
@@ -19,25 +20,80 @@ class OrderController extends Controller
      */
     public function index(Request $request)
     {
-        $orders = Order::with(['destination:id,name,image_url,city,province', 'package:id,title', 'tickets'])
-            ->where('user_id', $request->user()->id)
+        $userId = $request->user()?->id;
+        $email  = $request->visitor_email ?? $request->user()?->email;
+
+        $orders = Order::with([
+                'destination:id,name,image_url,city,province',
+                'package:id,title',
+                'items.ticketPackage:id,title,nationality_type,day_type,price',
+                'tickets'
+            ])
+            ->when($userId, fn($q) => $q->where('user_id', $userId))
+            ->when(!$userId && $email, fn($q) => $q->where('visitor_email', $email))
             ->orderBy('created_at', 'desc')
             ->paginate(10);
 
-        return response()->json($orders);
+        return response()->json([
+            'status' => 'success',
+            'data'   => $orders->items(),
+            'pagination' => [
+                'current_page' => $orders->currentPage(),
+                'last_page'    => $orders->lastPage(),
+                'total'        => $orders->total(),
+            ]
+        ]);
+    }
+
+    /**
+     * GET /api/v1/orders/by-email
+     * Guest / Public lookup riwayat pesanan berdasarkan email
+     */
+    public function indexByEmail(Request $request)
+    {
+        $request->validate(['email' => 'required|email']);
+
+        $orders = Order::with([
+                'destination:id,name,image_url,city,province',
+                'package:id,title',
+                'items.ticketPackage:id,title,nationality_type,day_type,price',
+                'tickets'
+            ])
+            ->where('visitor_email', $request->email)
+            ->orderBy('created_at', 'desc')
+            ->paginate(10);
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => $orders->items(),
+            'pagination' => [
+                'current_page' => $orders->currentPage(),
+                'last_page'    => $orders->lastPage(),
+                'total'        => $orders->total(),
+            ]
+        ]);
     }
 
     /**
      * GET /api/v1/customer/orders/{id}
-     * Customer: Detail pesanan + tiket + QR
+     * Customer: Detail pesanan + tiket + QR (1 Orang = 1 Tiket = 1 Dynamic QR)
      */
     public function show(Request $request, string $id)
     {
-        $order = Order::with(['destination', 'package', 'tickets'])
-            ->where('user_id', $request->user()->id)
+        $order = Order::with([
+                'destination',
+                'package',
+                'items.ticketPackage',
+                'tickets'
+            ])
+            ->where(function ($q) use ($request) {
+                if ($request->user()) {
+                    $q->where('user_id', $request->user()->id);
+                }
+            })
             ->findOrFail($id);
 
-        // Attach dynamic QR payload ke setiap tiket (hanya jika PAID)
+        // Attach dynamic QR payload ke setiap tiket individual (1 tiket = 1 orang = 1 QR)
         if ($order->payment_status === 'PAID') {
             $order->tickets->transform(function ($ticket) {
                 $ticket->qr_payload = $ticket->generateQrPayload();
@@ -51,22 +107,28 @@ class OrderController extends Controller
 
     /**
      * POST /api/v1/customer/orders
-     * Customer: Buat pesanan baru (hanya untuk destinasi partner)
+     * Customer: Buat pesanan baru (Mendukung Multi-Jenis Tiket dalam 1 Order)
      */
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'destination_id' => 'required|uuid|exists:destinations,id',
-            'package_id'     => 'required|uuid|exists:ticket_packages,id',
-            'visit_date'     => 'required|date|after_or_equal:today',
-            'quantity'       => 'required|integer|min:1|max:10',
-            'visitor_name'   => 'required|string|max:100',
-            'visitor_email'  => 'required|email|max:100',
-            'visitor_phone'  => 'nullable|string|max:20',
+            'destination_id'     => 'required|uuid|exists:destinations,id',
+            'visit_date'         => 'required|date|after_or_equal:today',
+            'visitor_name'       => 'required|string|max:100',
+            'visitor_email'      => 'required|email|max:100',
+            'visitor_phone'      => 'nullable|string|max:20',
+            // Multi-ticket support (accept both package_id and ticket_package_id)
+            'items'                        => 'nullable|array|min:1',
+            'items.*.package_id'           => 'nullable|uuid',
+            'items.*.ticket_package_id'    => 'nullable|uuid',
+            'items.*.quantity'             => 'required_with:items|integer|min:1|max:20',
+            // Single ticket fallback
+            'package_id'         => 'nullable|uuid|exists:ticket_packages,id',
+            'quantity'           => 'nullable|integer|min:1|max:20',
         ]);
 
         if ($validator->fails()) {
-            return response()->json(['errors' => $validator->errors()], 422);
+            return response()->json(['message' => 'Data tidak valid.', 'errors' => $validator->errors()], 422);
         }
 
         // Validasi: destinasi harus partner dan aktif
@@ -81,54 +143,175 @@ class OrderController extends Controller
             ], 422);
         }
 
-        // Validasi: package harus milik destinasi ini
-        $package = TicketPackage::where('id', $request->package_id)
-            ->where('destination_id', $request->destination_id)
-            ->where('is_active', true)
-            ->first();
-
-        if (!$package) {
-            return response()->json(['message' => 'Paket tiket tidak tersedia.'], 422);
+        // Tentukan list items yang dipesan (normalize package_id / ticket_package_id)
+        $rawItems = $request->items;
+        if (!empty($rawItems)) {
+            $rawItems = array_map(function ($item) {
+                if (empty($item['package_id']) && !empty($item['ticket_package_id'])) {
+                    $item['package_id'] = $item['ticket_package_id'];
+                }
+                return $item;
+            }, $rawItems);
         }
 
-        // Validasi: max per order
-        if ($request->quantity > $package->max_per_order) {
-            return response()->json([
-                'message' => "Maksimal {$package->max_per_order} tiket per pesanan untuk paket ini.",
-            ], 422);
+        if (empty($rawItems)) {
+
+            if (!$request->package_id || !$request->quantity) {
+                return response()->json(['message' => 'Silakan pilih minimal 1 jenis tiket.'], 422);
+            }
+            $rawItems = [
+                ['package_id' => $request->package_id, 'quantity' => (int)$request->quantity]
+            ];
+        }
+
+        // Hitung rincian per item dan validasi paket tiket
+        $itemsData = [];
+        $totalQuantity = 0;
+        $subtotal = 0;
+        $firstPackageId = null;
+
+        foreach ($rawItems as $item) {
+            $qty = (int)($item['quantity'] ?? 1);
+            if ($qty <= 0) continue;
+
+            $package = TicketPackage::where('id', $item['package_id'])
+                ->where('destination_id', $request->destination_id)
+                ->where('is_active', true)
+                ->first();
+
+            if (!$package) {
+                return response()->json([
+                    'message' => 'Salah satu jenis tiket yang dipilih tidak valid atau tidak aktif.',
+                ], 422);
+            }
+
+            if ($qty > $package->max_per_order) {
+                return response()->json([
+                    'message' => "Maksimal {$package->max_per_order} tiket untuk {$package->title}.",
+                ], 422);
+            }
+
+            $itemSubtotal = $package->price * $qty;
+            $subtotal += $itemSubtotal;
+            $totalQuantity += $qty;
+
+            if (!$firstPackageId) {
+                $firstPackageId = $package->id;
+            }
+
+            $itemsData[] = [
+                'package_id'  => $package->id,
+                'title'       => $package->title,
+                'unit_price'  => $package->price,
+                'quantity'    => $qty,
+                'subtotal'    => $itemSubtotal,
+            ];
+        }
+
+        if ($totalQuantity <= 0) {
+            return response()->json(['message' => 'Silakan pilih kuantitas tiket yang valid.'], 422);
         }
 
         DB::beginTransaction();
         try {
-            $subtotal = $package->price * $request->quantity;
-            $fees     = Order::calculateFees($subtotal);
+            // Kunci baris destinasi selama transaksi agar tidak terjadi overbooking saat pembelian bersamaan
+            $lockedDestination = Destination::where('id', $request->destination_id)
+                ->lockForUpdate()
+                ->first();
+
+            $dailyQuota = (int) ($lockedDestination->daily_quota ?? 500);
+            $bookedToday = (int) Order::where('destination_id', $request->destination_id)
+                ->whereDate('visit_date', $request->visit_date)
+                ->whereIn('payment_status', ['PAID', 'PENDING'])
+                ->sum('quantity');
+
+            if (($bookedToday + $totalQuantity) > $dailyQuota) {
+                DB::rollBack();
+                $remaining = max(0, $dailyQuota - $bookedToday);
+                return response()->json([
+                    'message' => "Maaf, kuota tiket pada tanggal tersebut tidak mencukupi. Sisa kuota: {$remaining} tiket.",
+                ], 422);
+            }
+
+            $fees = Order::calculateFees($subtotal);
+
+            // Tentukan user_id: dari authenticated user atau cari user berdasarkan email
+            $userId = $request->user()?->id;
+            if (!$userId) {
+                $existingUser = \App\Models\User::where('email', $request->visitor_email)->first();
+                if ($existingUser) {
+                    $userId = $existingUser->id;
+                }
+            }
 
             $order = Order::create([
-                'user_id'        => $request->user()->id,
+                'user_id'        => $userId,
                 'destination_id' => $request->destination_id,
-                'package_id'     => $request->package_id,
+                'package_id'     => $firstPackageId,
                 'visitor_name'   => $request->visitor_name,
                 'visitor_email'  => $request->visitor_email,
                 'visitor_phone'  => $request->visitor_phone,
                 'visit_date'     => $request->visit_date,
-                'quantity'       => $request->quantity,
-                'unit_price'     => $package->price,
+                'quantity'       => $totalQuantity,
+                'unit_price'     => count($itemsData) === 1 ? $itemsData[0]['unit_price'] : null,
                 'subtotal'       => $subtotal,
                 'platform_fee'   => $fees['platform_fee'],
                 'partner_share'  => $fees['partner_share'],
                 'total_amount'   => $fees['total_amount'],
-                'payment_status' => 'PENDING',
+                'payment_status' => 'PAID',
+                'paid_at'        => now(),
             ]);
+
+            // Buat record order_items untuk setiap jenis tiket
+            foreach ($itemsData as $item) {
+                OrderItem::create([
+                    'order_id'          => $order->id,
+                    'ticket_package_id' => $item['package_id'],
+                    'quantity'          => $item['quantity'],
+                    'unit_price'        => $item['unit_price'],
+                    'subtotal'          => $item['subtotal'],
+                ]);
+            }
+
+            // Langsung terbitkan tiket individu (1 Orang = 1 Tiket = 1 QR Permanen)
+            foreach ($itemsData as $item) {
+                for ($i = 0; $i < $item['quantity']; $i++) {
+                    Ticket::create([
+                        'order_id'          => $order->id,
+                        'destination_id'    => $request->destination_id,
+                        'ticket_package_id' => $item['package_id'],
+                        'ticket_type_title' => $item['title'],
+                        'visitor_name'      => $request->visitor_name,
+                        'valid_date'        => $request->visit_date,
+                        'status'            => 'ISSUED',
+                    ]);
+                }
+            }
 
             DB::commit();
 
+            // Masukkan proses notifikasi/log ke Laravel Queue (antrian belakang layar)
+            \App\Jobs\ProcessOrderNotificationJob::dispatch($order->id);
+
+            // Load tickets untuk response
+            $order->load('tickets');
+
+            // Generate Midtrans Snap Token
+            $destination = \App\Models\Destination::find($request->destination_id);
+            $midtransService = new \App\Services\MidtransService();
+            $snapData = $destination ? $midtransService->createSnapTransaction($order, $destination) : null;
+
             return response()->json([
-                'message'        => 'Pesanan berhasil dibuat. Silakan lanjutkan ke pembayaran.',
+                'message'        => 'Pembayaran berhasil! Tiket Anda telah diterbitkan.',
                 'order_id'       => $order->id,
                 'invoice_number' => $order->invoice_number,
                 'total_amount'   => $order->total_amount,
-                'payment_status' => 'PENDING',
-                // TODO: tambahkan Midtrans snap_token di sini saat payment terintegrasi
+                'total_quantity' => $totalQuantity,
+                'items'          => $itemsData,
+                'payment_status' => 'PAID',
+                'tickets'        => $order->tickets,
+                'snap_token'     => $snapData['snap_token'] ?? null,
+                'client_key'     => $snapData['client_key'] ?? env('MIDTRANS_CLIENT_KEY', 'Mid-client-HsDZbcV2z_7s6nX_'),
             ], 201);
 
         } catch (\Exception $e) {
@@ -157,6 +340,20 @@ class OrderController extends Controller
         $order->tickets()->update(['status' => 'CANCELLED']);
 
         return response()->json(['message' => 'Pesanan berhasil dibatalkan.']);
+    }
+
+    /**
+     * DELETE /api/v1/customer/orders/{id}
+     * Customer: Hapus pesanan & tiket terkait (sementara untuk bersih-bersih data)
+     */
+    public function destroy(Request $request, string $id)
+    {
+        $order = Order::where('user_id', $request->user()->id)->findOrFail($id);
+        $order->tickets()->delete();
+        $order->items()->delete();
+        $order->delete();
+
+        return response()->json(['message' => 'Pesanan dan tiket berhasil dihapus.']);
     }
 
     // ==========================================

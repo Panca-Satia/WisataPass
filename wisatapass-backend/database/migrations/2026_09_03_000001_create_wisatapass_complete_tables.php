@@ -18,6 +18,7 @@ return new class extends Migration
             $table->string('role', 20)->default('CUSTOMER'); // SUPERADMIN, PENGELOLA, CUSTOMER
             $table->string('phone', 20)->nullable();
             $table->text('avatar_url')->nullable();
+            $table->string('google_id', 100)->nullable()->unique();
             $table->rememberToken();
             $table->timestamps();
         });
@@ -130,10 +131,10 @@ return new class extends Migration
             $table->string('visitor_phone', 20)->nullable();
             $table->date('visit_date');
             $table->integer('quantity')->default(1);
-            $table->decimal('unit_price', 12, 2);
-            $table->decimal('subtotal', 12, 2);
-            $table->decimal('platform_fee', 12, 2)->default(0); // 10%
-            $table->decimal('partner_share', 12, 2)->default(0); // 90%
+            $table->decimal('unit_price', 12, 2)->nullable();
+            $table->decimal('subtotal', 12, 2)->default(0);
+            $table->decimal('platform_fee', 12, 2)->default(0); // 5%
+            $table->decimal('partner_share', 12, 2)->default(0); // 95%
             $table->decimal('total_amount', 12, 2);
             $table->string('payment_status', 20)->default('PENDING'); // PENDING, PAID, EXPIRED, FAILED, CANCELLED, REFUNDED
             $table->string('midtrans_transaction_id', 100)->nullable();
@@ -147,13 +148,29 @@ return new class extends Migration
             $table->foreign('package_id')->references('id')->on('ticket_packages')->onDelete('set null');
         });
 
-        // 7. Tickets (E-Ticket + QR per tiket individual)
+        // 6b. Order Items (Rincian Jenis Tiket: 1 Pesanan bisa multi-jenis tiket)
+        Schema::create('order_items', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('order_id');
+            $table->uuid('ticket_package_id');
+            $table->integer('quantity')->default(1);
+            $table->decimal('unit_price', 12, 2);
+            $table->decimal('subtotal', 12, 2);
+            $table->timestamps();
+
+            $table->foreign('order_id')->references('id')->on('orders')->onDelete('cascade');
+            $table->foreign('ticket_package_id')->references('id')->on('ticket_packages')->onDelete('cascade');
+        });
+
+        // 7. Tickets (1 Orang = 1 Tiket = 1 Dynamic QR Code Unik)
         Schema::create('tickets', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->uuid('order_id');
             $table->uuid('destination_id')->nullable();
+            $table->uuid('ticket_package_id')->nullable();
+            $table->string('ticket_type_title', 100)->nullable(); // contoh: "Tiket Anak (WNI)", "Tiket Dewasa (WNI)"
             $table->string('ticket_code', 40)->unique(); // WISA-XXXX-XXXX
-            $table->string('qr_seed_secret', 64); // HMAC seed rahasia
+            $table->string('qr_seed_secret', 64); // HMAC seed rahasia untuk dynamic QR
             $table->string('visitor_name', 100);
             $table->date('valid_date');
             $table->string('status', 20)->default('ISSUED'); // ISSUED, USED, EXPIRED, CANCELLED
@@ -162,6 +179,7 @@ return new class extends Migration
 
             $table->foreign('order_id')->references('id')->on('orders')->onDelete('cascade');
             $table->foreign('destination_id')->references('id')->on('destinations')->onDelete('set null');
+            $table->foreign('ticket_package_id')->references('id')->on('ticket_packages')->onDelete('set null');
         });
 
         // 8. Gate Logs (Log Scan QR di Pintu Masuk)
@@ -214,6 +232,7 @@ return new class extends Migration
         Schema::dropIfExists('payouts');
         Schema::dropIfExists('gate_logs');
         Schema::dropIfExists('tickets');
+        Schema::dropIfExists('order_items');
         Schema::dropIfExists('orders');
         Schema::dropIfExists('change_requests');
         Schema::dropIfExists('ticket_packages');

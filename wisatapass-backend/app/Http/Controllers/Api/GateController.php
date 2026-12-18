@@ -62,67 +62,46 @@ class GateController extends Controller
         $user   = $request->user();
         $qrData = $request->input('qr_data');
 
-        // === LAYER 1: Format validation ===
+        // === LAYER 1: Extract ticket code (Permanent Barcode / Screenshot Friendly) ===
+        $ticketCode = trim($qrData);
         $decoded = base64_decode($qrData, true);
-        if (!$decoded) {
-            return $this->reject('FORMAT_INVALID', '❌ FORMAT QR CODE TIDAK VALID', 400);
+        if ($decoded) {
+            $payload = json_decode($decoded, true);
+            if (is_array($payload) && isset($payload['tc'])) {
+                $ticketCode = $payload['tc'];
+            }
         }
-
-        $payload = json_decode($decoded, true);
-        if (!isset($payload['tc'], $payload['ts'], $payload['sig'])) {
-            return $this->reject('FORMAT_INVALID', '❌ FORMAT QR CODE TIDAK VALID', 400);
-        }
-
-        $ticketCode = $payload['tc'];
 
         // === LAYER 2: Ticket existence ===
         $ticket = Ticket::with(['destination', 'order'])->where('ticket_code', $ticketCode)->first();
         if (!$ticket) {
-            return $this->reject('TICKET_NOT_FOUND', '❌ TIKET TIDAK DITEMUKAN', 404);
+            return $this->reject('TICKET_NOT_FOUND', 'TIKET TIDAK DITEMUKAN', 404);
         }
 
         // === LAYER 3: Destination ownership ===
         if ($user && $user->role === 'PENGELOLA') {
             $myDestIds = Destination::where('pengelola_id', $user->id)->pluck('id')->toArray();
             if (!in_array($ticket->destination_id, $myDestIds)) {
-                return $this->reject('WRONG_DESTINATION', '❌ TIKET TIDAK BERLAKU DI WISATA INI', 403);
+                return $this->reject('WRONG_DESTINATION', 'TIKET TIDAK BERLAKU DI WISATA INI', 403);
             }
-        }
-
-        // === LAYER 4: HMAC-SHA256 Signature Verification ===
-        $window        = $payload['ts'];
-        $currentWindow = floor(time() / 30);
-        // Terima jika window masih dalam ±1 (30 detik toleransi)
-        $isValidSig = false;
-        for ($w = $currentWindow - 1; $w <= $currentWindow + 1; $w++) {
-            $verifyPayload = $ticketCode . '|' . $w;
-            $hmac          = hash_hmac('sha256', $verifyPayload, $ticket->qr_seed_secret);
-            if (substr($hmac, 0, 16) === $payload['sig'] && $w == $window) {
-                $isValidSig = true;
-                break;
-            }
-        }
-
-        if (!$isValidSig) {
-            $this->logGate($ticketCode, $ticket->destination_id, $user?->id, 'REJECTED_QR_INVALID', 'QR expired or screenshot');
-            return $this->reject('DYNAMIC_QR_EXPIRED', '❌ QR KODE EXPIRED / SCREENSHOT TIDAK VALID', 422);
         }
 
         // === LAYER 5: Date validation ===
         $today = now()->toDateString();
-        if ((string) $ticket->valid_date !== $today) {
-            return $this->reject('INVALID_DATE', "❌ TIKET TIDAK BERLAKU HARI INI (Berlaku: {$ticket->valid_date})", 422);
+        $validDateStr = substr((string) $ticket->valid_date, 0, 10);
+        if ($validDateStr !== $today) {
+            return $this->reject('INVALID_DATE', "TIKET TIDAK BERLAKU HARI INI (Berlaku: {$validDateStr})", 422);
         }
 
         // === LAYER 6: Already used? ===
         if ($ticket->status === 'USED') {
             $this->logGate($ticketCode, $ticket->destination_id, $user?->id, 'REJECTED_ALREADY_USED', 'Tiket sudah digunakan');
-            return $this->reject('ALREADY_USED', '❌ TIKET SUDAH DIGUNAKAN', 409);
+            return $this->reject('ALREADY_USED', 'TIKET SUDAH DIGUNAKAN', 409);
         }
 
         // === LAYER 7: Payment confirmed? ===
         if (!$ticket->order || $ticket->order->payment_status !== 'PAID') {
-            return $this->reject('UNPAID', '❌ TIKET BELUM DIBAYAR', 402);
+            return $this->reject('UNPAID', 'TIKET BELUM DIBAYAR', 402);
         }
 
         // ALL LAYERS PASSED → Mark as USED
@@ -131,7 +110,7 @@ class GateController extends Controller
 
         return response()->json([
             'status'  => 'accepted',
-            'message' => '✅ TIKET VALID — SILAKAN MASUK',
+            'message' => 'TIKET VALID — SILAKAN MASUK',
             'data'    => [
                 'ticket_code'      => $ticketCode,
                 'visitor_name'     => $ticket->visitor_name,

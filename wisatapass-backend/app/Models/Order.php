@@ -68,6 +68,16 @@ class Order extends Model
         return $this->hasMany(Ticket::class);
     }
 
+    public function items()
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public function orderItems()
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
     // Helper: hitung komisi berdasarkan PLATFORM_FEE_PERCENTAGE (default 5%)
     public static function calculateFees(float $subtotal): array
     {

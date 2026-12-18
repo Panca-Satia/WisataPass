@@ -48,6 +48,14 @@ export default function DaftarPartner() {
     setSelectedDestId(destId);
     if (!destId) {
       setIsClaiming(false);
+      setForm((prev) => ({
+        ...prev,
+        destination_name: "",
+        destination_province: "Jawa Barat",
+        destination_city: "",
+        destination_category: "Alam & Petualangan",
+        destination_description: "",
+      }));
       return;
     }
     const found = existingDestinations.find((d) => d.id === destId);
@@ -129,14 +137,14 @@ export default function DaftarPartner() {
             </div>
             <h2 className="text-2xl font-bold text-slate-900">Pendaftaran Berhasil Dikirim!</h2>
             <p className="text-sm text-slate-600 max-w-md mx-auto">
-              Pengajuan kemitraan Anda telah diterima oleh sistem dan berstatus <span className="font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded">Pending</span>. Tim Admin WisataPass akan melakukan evaluasi dan verifikasi dalam 1-3 hari kerja.
+              Pengajuan kemitraan Anda telah diterima oleh sistem dan berstatus <span className="font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded">Pending</span>. Tim Admin WisataPass akan melakukan evaluasi dan verifikasi dalam <strong>1 x 24 jam</strong>.
             </p>
             <div className="pt-4">
               <Link
-                href="/login"
-                className="inline-block bg-[#087f5b] hover:bg-[#066b4c] text-white font-bold px-6 py-3 rounded-xl text-sm transition-all"
+                href="/"
+                className="inline-block bg-[#087f5b] hover:bg-[#066b4c] text-white font-bold px-6 py-3 rounded-xl text-sm transition-all shadow-md"
               >
-                Masuk ke Halaman Login Pengelola →
+                Kembali ke Halaman Utama →
               </Link>
             </div>
           </div>

@@ -27,10 +27,16 @@ Route::prefix('v1')->group(function () {
     // ==========================================
     Route::post('/auth/register', [CustomerController::class, 'register']);
     Route::post('/auth/login', [AuthController::class, 'login']);
+    Route::post('/auth/google-login', [AuthController::class, 'googleLogin']);
+    Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
+    Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 
     // Public catalog & detail
     Route::get('/destinations', [DestinationController::class, 'index']);
     Route::get('/destinations/{id}', [DestinationController::class, 'show']);
+
+    // Asisten WisataPass AI (Gemini Chatbot)
+    Route::post('/chatbot', [\App\Http\Controllers\Api\ChatbotController::class, 'chat']);
 
     // Public partner registration (/daftar-partner)
     Route::post('/partner/register', [PartnerApplicationController::class, 'store']);
@@ -40,6 +46,12 @@ Route::prefix('v1')->group(function () {
 
     // Ticket lookup by code
     Route::get('/tickets/{code}', [TicketController::class, 'show']);
+
+    // Order checkout routes (Direct /orders and /orders/guest)
+    Route::post('/orders', [OrderController::class, 'store']);
+    Route::post('/orders/guest', [OrderController::class, 'store']);
+    // Guest order lookup by email
+    Route::get('/orders/by-email', [OrderController::class, 'indexByEmail']);
 
 
     // ==========================================
@@ -57,6 +69,12 @@ Route::prefix('v1')->group(function () {
             Route::get('/orders', [OrderController::class, 'index']);
             Route::get('/orders/{id}', [OrderController::class, 'show']);
             Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel']);
+            Route::delete('/orders/{id}', [OrderController::class, 'destroy']);
+        });
+
+        // Customer profile & auth info
+        Route::middleware('role:CUSTOMER,SUPERADMIN,PENGELOLA')->prefix('customer')->group(function () {
+            Route::get('/profile', [CustomerController::class, 'profile']);
         });
 
         // ------------------------------------------
@@ -79,6 +97,13 @@ Route::prefix('v1')->group(function () {
             Route::post('/gate/validate', [GateController::class, 'validateQR']);
             Route::get('/gate/history', [GateController::class, 'history']);
             Route::get('/gate/sync', [GateController::class, 'sync']);
+
+            // Pengelola: Edit destinasi sendiri & kelola tiket
+            Route::get('/destinations', [DestinationController::class, 'pengelolaIndex']);
+            Route::put('/destinations/{id}', [DestinationController::class, 'pengelolaUpdate']);
+            Route::post('/destinations/{id}/packages', [DestinationController::class, 'pengelolaStorePackage']);
+            Route::put('/packages/{packageId}', [DestinationController::class, 'pengelolaUpdatePackage']);
+            Route::delete('/packages/{packageId}', [DestinationController::class, 'pengelolaDestroyPackage']);
         });
 
         // ------------------------------------------
@@ -115,6 +140,9 @@ Route::prefix('v1')->group(function () {
             Route::get('/payouts', [PayoutController::class, 'adminIndex']);
             Route::post('/payouts', [PayoutController::class, 'store']);
             Route::put('/payouts/{id}/status', [PayoutController::class, 'updateStatus']);
+
+            // Daftar semua pengelola (untuk dropdown payout)
+            Route::get('/pengelola-list', [PayoutController::class, 'pengelolaList']);
         });
     });
 });

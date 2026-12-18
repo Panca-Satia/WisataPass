@@ -11,8 +11,8 @@ class Ticket extends Model
     public    $incrementing = false;
 
     protected $fillable = [
-        'order_id', 'destination_id', 'ticket_code',
-        'qr_seed_secret', 'visitor_name', 'valid_date', 'status', 'used_at',
+        'order_id', 'destination_id', 'ticket_package_id', 'ticket_type_title',
+        'ticket_code', 'qr_seed_secret', 'visitor_name', 'valid_date', 'status', 'used_at',
     ];
 
     protected $casts = [
@@ -56,6 +56,11 @@ class Ticket extends Model
     public function destination()
     {
         return $this->belongsTo(Destination::class);
+    }
+
+    public function package()
+    {
+        return $this->belongsTo(TicketPackage::class, 'ticket_package_id');
     }
 
     public function gateLogs()

@@ -20,13 +20,18 @@ class CustomerController extends Controller
     public function register(Request $request): JsonResponse
     {
         $request->validate([
-            'name' => 'required|string|max:100',
+            'name' => 'nullable|string|max:100',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:6',
         ]);
 
+        $name = trim((string) $request->name);
+        if (empty($name)) {
+            $name = explode('@', $request->email)[0];
+        }
+
         $user = User::create([
-            'name' => $request->name,
+            'name' => $name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
             'role' => 'CUSTOMER'
@@ -121,6 +126,17 @@ class CustomerController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Tiket berhasil dibatalkan'
+        ]);
+    }
+
+    /**
+     * Customer Profile Details.
+     */
+    public function profile(Request $request): JsonResponse
+    {
+        return response()->json([
+            'status' => 'success',
+            'data'   => $request->user(),
         ]);
     }
 }

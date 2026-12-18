@@ -2,9 +2,10 @@
 
 export default function DestinationCard({ destination, onClick }) {
   const isPartner = destination.type === "partner";
-  const minPrice = destination.packages?.length
-    ? Math.min(...destination.packages.map((p) => p.price))
-    : 0;
+  const packageList = destination.ticket_packages || destination.ticketPackages || destination.packages || [];
+  const minPrice = destination.price_from || (packageList.length
+    ? Math.min(...packageList.map((p) => p.price))
+    : 0);
 
   return (
     <div
@@ -75,7 +76,7 @@ export default function DestinationCard({ destination, onClick }) {
             >
               {isPartner
                 ? minPrice > 0
-                  ? `Rp ${minPrice.toLocaleString("id-ID")}`
+                  ? `Rp ${minPrice.toLocaleString("id-ID")} / org`
                   : "Harga Tiket Ready"
                 : "Informasi Katalog"}
             </span>
